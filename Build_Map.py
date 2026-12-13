@@ -9,11 +9,8 @@ OUTPUT_FILE = "./Data/Custom_World_Map.geojson"
 SIMPLIFIED_OUTPUT_FILE = "./Data/Custom_World_Map_New.json"
 
 # List of Countries to KEEP subdivisions for (ISO Alpha-3 Codes)
-# NOR and FIN stay listed here but only to keep their detached territories
-# (Svalbard/Jan Mayen, Peter I Island, Aland) distinct from the mainland — see
-# NOR_REGION_MAP / FIN_REGION_MAP below, which collapse every mainland region
-# into a single "Norway"/"Finland" entry while leaving those territory rows
-# unmapped (and therefore un-dissolved).
+# FIN stays listed here only to keep Aland distinct from the mainland — see
+# FIN_REGION_MAP below, which collapses every mainland region into one entry.
 COUNTRIES_TO_KEEP_SPLIT = [
     'USA', # United States
     'GBR', # United Kingdom
@@ -30,7 +27,7 @@ COUNTRIES_TO_KEEP_SPLIT = [
     'CHE', # Switzerland
     'HUN', # Hungary
     'GRC', # Greece
-    'NOR', # Norway (mainland merged; Svalbard/Jan Mayen, Peter I Island kept separate)
+    'NOR', # Norway
     'ESP', # Spain
     'FIN', # Finland (mainland merged; Aland kept separate)
     'IRL', # Ireland
@@ -42,6 +39,12 @@ COUNTRIES_TO_KEEP_SPLIT = [
     'MEX', # Mexico
     'TUR', # Turkey
     'AUT', # Austria
+    'ZAF', # South Africa
+    'VNM', # Vietnam
+    'ROU', # Romania
+    'CMR', # Cameroon
+    'IRQ', # Iraq
+    'BIH', # Bosnia and Herzegovina
 ]
 
 FRA_NAME_MAP = {
@@ -258,40 +261,34 @@ HUN_REGION_MAP = {
     'Csongrád':    'Southern Great Plain',
 }
 
-CHE_REGION_MAP = {
-    # Lake Geneva Region
-    'Genève':   'Lake Geneva Region',
-    'Vaud':     'Lake Geneva Region',
-    'Wallis':   'Lake Geneva Region',
-    # Espace Mittelland
-    'Bern':      'Espace Mittelland',
-    'Freiburg':  'Espace Mittelland',
-    'Solothurn': 'Espace Mittelland',
-    'Neuchâtel': 'Espace Mittelland',
-    'Jura':      'Espace Mittelland',
-    # Northwestern Switzerland
-    'Basel-Stadt':      'Northwestern Switzerland',
-    'Basel-Landschaft': 'Northwestern Switzerland',
-    'Aargau':           'Northwestern Switzerland',
-    # Zürich
-    'Zürich': 'Zurich',
-    # Eastern Switzerland
-    'Glarus':                  'Eastern Switzerland',
-    'Schaffhausen':            'Eastern Switzerland',
-    'Appenzell Ausserrhoden':  'Eastern Switzerland',
-    'Appenzell Innerrhoden':   'Eastern Switzerland',
-    'Sankt Gallen':            'Eastern Switzerland',
-    'Graubünden':              'Eastern Switzerland',
-    'Thurgau':                 'Eastern Switzerland',
-    # Central Switzerland
-    'Luzern':    'Central Switzerland',
-    'Uri':       'Central Switzerland',
-    'Schwyz':    'Central Switzerland',
-    'Obwalden':  'Central Switzerland',
-    'Nidwalden': 'Central Switzerland',
-    'Zug':       'Central Switzerland',
-    # Ticino
+# Swiss cantons, under their English names
+CHE_NAME_MAP = {
+    'Aargau': 'Aargau',
+    'Appenzell Ausserrhoden': 'Appenzell Ausserrhoden',
+    'Appenzell Innerrhoden': 'Appenzell Innerrhoden',
+    'Basel-Landschaft': 'Basel-Landschaft',
+    'Basel-Stadt': 'Basel-Stadt',
+    'Bern': 'Bern',
+    'Freiburg': 'Fribourg',
+    'Genève': 'Geneva',
+    'Glarus': 'Glarus',
+    'Graubünden': 'Graubunden',
+    'Jura': 'Jura',
+    'Luzern': 'Lucerne',
+    'Neuchâtel': 'Neuchatel',
+    'Nidwalden': 'Nidwalden',
+    'Obwalden': 'Obwalden',
+    'Sankt Gallen': 'St. Gallen',
+    'Schaffhausen': 'Schaffhausen',
+    'Schwyz': 'Schwyz',
+    'Solothurn': 'Solothurn',
+    'Thurgau': 'Thurgau',
     'Ticino': 'Ticino',
+    'Uri': 'Uri',
+    'Vaud': 'Vaud',
+    'Wallis': 'Valais',
+    'Zug': 'Zug',
+    'Zürich': 'Zurich',
 }
 
 AUT_NAME_MAP = {
@@ -412,6 +409,14 @@ NZL_NAME_MAP = {
     'Nelson City':              'Nelson',
     'Tasman District':          'Tasman',
     'Chatham Islands Territory':'Chatham Islands',
+    # Small outlying island groups join their nearest region
+    'Three Kings Islands':      'Northland',
+    'Kermadec Islands':         'Northland',
+    'The Snares':               'Southland',
+    'Auckland Islands':         'Southland',
+    'Campbell Islands':         'Southland',
+    'Antipodes Islands':        'Otago',
+    'Bounty Islands':           'Otago',
 }
 
 IND_NAME_MAP = {
@@ -444,124 +449,116 @@ BEL_NAME_MAP = {
     'wallonne, Région':              'Wallonia',
 }
 
-RUS_REGION_MAP = {
-    # Central Federal District
-    'Belgorodskaya oblast\'':   'Central',
-    'Bryanskaya oblast\'':      'Central',
-    'Ivanovskaya oblast\'':     'Central',
-    'Kaluzhskaya oblast\'':     'Central',
-    'Kostromskaya oblast\'':    'Central',
-    'Kurskaya oblast\'':        'Central',
-    'Lipetskaya oblast\'':      'Central',
-    'Moskovskaya oblast\'':     'Central',
-    'Moskva':                   'Central',
-    'Orlovskaya oblast\'':      'Central',
-    'Ryazanskaya oblast\'':     'Central',
-    'Smolenskaya oblast\'':     'Central',
-    'Tambovskaya oblast\'':     'Central',
-    'Tverskaya oblast\'':       'Central',
-    "Tul'skaya oblast'":        'Central',
-    'Vladimirskaya oblast\'':   'Central',
-    'Voronezhskaya oblast\'':   'Central',
-    'Yaroslavskaya oblast\'':   'Central',
-    # Northwestern Federal District
-    "Arkhangel'skaya oblast'":  'Northwestern',
-    'Vologodskaya oblast\'':    'Northwestern',
-    'Kaliningradskaya oblast\'':'Northwestern',
-    'Kareliya, Respublika':     'Northwestern',
-    'Komi, Respublika':         'Northwestern',
-    'Leningradskaya oblast\'':  'Northwestern',
-    'Murmanskaya oblast\'':     'Northwestern',
-    'Nenetskiy avtonomnyy okrug': 'Northwestern',
-    'Novgorodskaya oblast\'':   'Northwestern',
-    'Pskovskaya oblast\'':      'Northwestern',
-    'Sankt-Peterburg':          'Northwestern',
-    # Southern Federal District
-    'Adygeya, Respublika':      'Southern',
-    'Astrakhanskaya oblast\'':  'Southern',
-    'Kalmykiya, Respublika':    'Southern',
-    'Krasnodyarskiy kray':      'Southern',
-    'Rostovskaya oblast\'':     'Southern',
-    'Volgogradskaya oblast\'':  'Southern',
-    # North Caucasian Federal District
-    'Chechenskaya Respublika':              'North Caucasian',
-    'Dagestan, Respublika':                 'North Caucasian',
-    'Ingushskaya, Respublika':              'North Caucasian',
-    'Kabardino-Balkarskaya Respublika':     'North Caucasian',
-    'Karachayevo-Cherkesskaya Respublika':  'North Caucasian',
-    'Severnaya Osetiya-Alaniya, Respublika':'North Caucasian',
-    "Stavropol'skiy kray":                  'North Caucasian',
-    # Volga Federal District
-    'Bashkortostan, Respublika': 'Volga',
-    'Chuvashskaya Respublika':   'Volga',
-    'Kirovskaya oblast\'':       'Volga',
-    'Mariy El, Respublika':      'Volga',
-    'Mordoviya, Respublika':     'Volga',
-    'Nizhegorodskaya oblast\'':  'Volga',
-    'Orenburgskaya oblast\'':    'Volga',
-    'Penzenskaya oblast\'':      'Volga',
-    'Permskiy kray':             'Volga',
-    'Samarskaya oblast\'':       'Volga',
-    'Saratovskaya oblast\'':     'Volga',
-    'Tatarstan, Respublika':     'Volga',
-    'Udmurtskaya Respublika':    'Volga',
-    "Ul'yanovskaya oblast'":     'Volga',
-    # Ural Federal District
-    'Chelyabinskaya oblast\'':          'Ural',
-    'Khanty-Mansiyskiy avtonomnyy okrug':'Ural',
-    'Kurganskaya oblast\'':             'Ural',
-    'Sverdlovskaya oblast\'':           'Ural',
-    'Tyumenskaya oblast\'':             'Ural',
-    'Yamalo-Nenentskiy avtonomnyy okrug':'Ural',
-    # Siberian Federal District
-    'Altay, Respublika':        'Siberian',
-    'Altayskiy kray':           'Siberian',
-    'Irkutskaya oblast\'':      'Siberian',
-    'Kemerovskaya oblast\'':    'Siberian',
-    'Khakasiya, Respublika':    'Siberian',
-    'Krasnoyarskiy kray':       'Siberian',
-    'Novosibirskaya oblast\'':  'Siberian',
-    'Omskaya oblast\'':         'Siberian',
-    'Tomskaya oblast\'':        'Siberian',
-    'Tyva, Respublika':         'Siberian',
-    # Far Eastern Federal District (post-2018 boundaries)
-    "Amurskaya oblast'":        'Far Eastern',
-    'Buryatiya, Respublika':    'Far Eastern',
-    'Chukotskiy avtonomnyy okrug': 'Far Eastern',
-    'Khabarovskiy kray':        'Far Eastern',
-    'Kamchatskiy kray':         'Far Eastern',
-    'Magadanskaya oblast\'':    'Far Eastern',
-    'Primorskiy kray':          'Far Eastern',
-    'Sakha, Respublika':        'Far Eastern',
-    'Sakhalinskaya oblast\'':   'Far Eastern',
-    "Yeveryskaya avtonomnaya oblast'": 'Far Eastern',
-    "Zabaykal'skiy kray":       'Far Eastern',
+# Russia's federal subjects: oblasts, republics, krais, okrugs and the two
+# federal cities. The source's own misspellings are corrected here.
+RUS_NAME_MAP = {
+    "Amurskaya oblast'": 'Amur Oblast',
+    "Arkhangel'skaya oblast'": 'Arkhangelsk Oblast',
+    "Astrakhanskaya oblast'": 'Astrakhan Oblast',
+    "Belgorodskaya oblast'": 'Belgorod Oblast',
+    "Bryanskaya oblast'": 'Bryansk Oblast',
+    "Chelyabinskaya oblast'": 'Chelyabinsk Oblast',
+    "Irkutskaya oblast'": 'Irkutsk Oblast',
+    "Ivanovskaya oblast'": 'Ivanovo Oblast',
+    "Kaliningradskaya oblast'": 'Kaliningrad Oblast',
+    "Kaluzhskaya oblast'": 'Kaluga Oblast',
+    "Kemerovskaya oblast'": 'Kemerovo Oblast',
+    "Kirovskaya oblast'": 'Kirov Oblast',
+    "Kostromskaya oblast'": 'Kostroma Oblast',
+    "Kurganskaya oblast'": 'Kurgan Oblast',
+    "Kurskaya oblast'": 'Kursk Oblast',
+    "Leningradskaya oblast'": 'Leningrad Oblast',
+    "Lipetskaya oblast'": 'Lipetsk Oblast',
+    "Magadanskaya oblast'": 'Magadan Oblast',
+    "Murmanskaya oblast'": 'Murmansk Oblast',
+    "Nizhegorodskaya oblast'": 'Nizhny Novgorod Oblast',
+    "Novgorodskaya oblast'": 'Novgorod Oblast',
+    "Novosibirskaya oblast'": 'Novosibirsk Oblast',
+    "Omskaya oblast'": 'Omsk Oblast',
+    "Orenburgskaya oblast'": 'Orenburg Oblast',
+    "Orlovskaya oblast'": 'Oryol Oblast',
+    "Penzenskaya oblast'": 'Penza Oblast',
+    "Rostovskaya oblast'": 'Rostov Oblast',
+    "Ryazanskaya oblast'": 'Ryazan Oblast',
+    "Sakhalinskaya oblast'": 'Sakhalin Oblast',
+    "Samarskaya oblast'": 'Samara Oblast',
+    "Saratovskaya oblast'": 'Saratov Oblast',
+    "Smolenskaya oblast'": 'Smolensk Oblast',
+    "Sverdlovskaya oblast'": 'Sverdlovsk Oblast',
+    "Tambovskaya oblast'": 'Tambov Oblast',
+    "Tomskaya oblast'": 'Tomsk Oblast',
+    "Tul'skaya oblast'": 'Tula Oblast',
+    "Tverskaya oblast'": 'Tver Oblast',
+    "Tyumenskaya oblast'": 'Tyumen Oblast',
+    "Ul'yanovskaya oblast'": 'Ulyanovsk Oblast',
+    "Vladimirskaya oblast'": 'Vladimir Oblast',
+    "Volgogradskaya oblast'": 'Volgograd Oblast',
+    "Vologodskaya oblast'": 'Vologda Oblast',
+    "Voronezhskaya oblast'": 'Voronezh Oblast',
+    "Yaroslavskaya oblast'": 'Yaroslavl Oblast',
+    "Moskovskaya oblast'": 'Moscow Oblast',
+    "Pskovskaya oblast'": 'Pskov Oblast',
+    'Moskva': 'Moscow',
+    'Sankt-Peterburg': 'Saint Petersburg',
+    'Adygeya, Respublika': 'Adygea',
+    'Altay, Respublika': 'Altai Republic',
+    'Bashkortostan, Respublika': 'Bashkortostan',
+    'Buryatiya, Respublika': 'Buryatia',
+    'Chechenskaya Respublika': 'Chechnya',
+    'Chuvashskaya Respublika': 'Chuvashia',
+    'Dagestan, Respublika': 'Dagestan',
+    'Ingushskaya, Respublika': 'Ingushetia',
+    'Kabardino-Balkarskaya Respublika': 'Kabardino-Balkaria',
+    'Kalmykiya, Respublika': 'Kalmykia',
+    'Karachayevo-Cherkesskaya Respublika': 'Karachay-Cherkessia',
+    'Kareliya, Respublika': 'Karelia',
+    'Khakasiya, Respublika': 'Khakassia',
+    'Komi, Respublika': 'Komi',
+    'Mariy El, Respublika': 'Mari El',
+    'Mordoviya, Respublika': 'Mordovia',
+    'Sakha, Respublika': 'Sakha',
+    'Severnaya Osetiya-Alaniya, Respublika': 'North Ossetia',
+    'Tatarstan, Respublika': 'Tatarstan',
+    'Tyva, Respublika': 'Tuva',
+    'Udmurtskaya Respublika': 'Udmurtia',
+    'Altayskiy kray': 'Altai Krai',
+    'Kamchatskiy kray': 'Kamchatka Krai',
+    'Khabarovskiy kray': 'Khabarovsk Krai',
+    'Krasnodyarskiy kray': 'Krasnodar Krai',
+    'Krasnoyarskiy kray': 'Krasnoyarsk Krai',
+    'Permskiy kray': 'Perm Krai',
+    'Primorskiy kray': 'Primorsky Krai',
+    "Stavropol'skiy kray": 'Stavropol Krai',
+    "Zabaykal'skiy kray": 'Zabaykalsky Krai',
+    'Chukotskiy avtonomnyy okrug': 'Chukotka',
+    'Khanty-Mansiyskiy avtonomnyy okrug': 'Khanty-Mansi',
+    'Nenetskiy avtonomnyy okrug': 'Nenets',
+    'Yamalo-Nenentskiy avtonomnyy okrug': 'Yamalo-Nenets',
+    "Yeveryskaya avtonomnaya oblast'": 'Jewish Autonomous Oblast',
 }
 
-# Every mainland county maps to a single 'NOR' entry so the mainland no longer
-# splits into regions — only Svalbard/Jan Mayen and Peter I Island (left
-# unmapped, so .fillna() keeps their original names) stay distinct. Named after
-# the ISO3 code, not "Norway", so it lines up with the Join_Key a
-# subdivision-less Norway round gets in the app's own stats calculation.
+# Mainland counties group into Norway's five standard regions. Svalbard/Jan
+# Mayen and Peter I Island are left unmapped, so .fillna() keeps them distinct.
 NOR_REGION_MAP = {
-    'Nordland':             'NOR',
-    'Troms og Finnmark':    'NOR',
-    'Trøndelag':            'NOR',
-    'Vestland':             'NOR',
-    'Møre og Romsdal':      'NOR',
-    'Rogaland':             'NOR',
-    'Sogn og Fjordane':     'NOR',   # old county absorbed into Vestland
-    'Oslo':                 'NOR',
-    'Viken':                'NOR',
-    'Innlandet':            'NOR',
-    'Vestfold og Telemark': 'NOR',
-    'Agder':                'NOR',
-    'Aust-Agder':           'NOR',  # old county absorbed into Agder
+    'Oslo':                 'Eastern Norway',
+    'Viken':                'Eastern Norway',
+    'Innlandet':            'Eastern Norway',
+    'Vestfold og Telemark': 'Eastern Norway',
+    'Agder':                'Southern Norway',
+    'Aust-Agder':           'Southern Norway',  # old county absorbed into Agder
+    'Rogaland':             'Western Norway',
+    'Vestland':             'Western Norway',
+    'Sogn og Fjordane':     'Western Norway',   # old county absorbed into Vestland
+    'Møre og Romsdal':      'Western Norway',
+    'Trøndelag':            'Trondelag',
+    'Nordland':             'Northern Norway',
+    'Troms og Finnmark':    'Northern Norway',
 }
 
-# Every mainland region maps to a single 'FIN' entry (see NOR_REGION_MAP above
-# for why it's the ISO3 code) so the mainland no longer splits into regions —
-# only Åland (its own autonomous region) stays distinct.
+# Every mainland region maps to a single 'FIN' entry so the mainland doesn't
+# split into regions — only Åland (its own autonomous region) stays distinct.
+# Named after the ISO3 code, not "Finland", so it lines up with the Join_Key a
+# subdivision-less Finland round gets in the app's own stats calculation.
 FIN_REGION_MAP = {
     'Uusimaa':          'FIN',
     'Varsinais-Suomi':  'FIN',
@@ -629,6 +626,165 @@ POL_NAME_MAP = {
     'Zachodniopomorskie': 'West Pomerania',
 }
 
+ZAF_NAME_MAP = {
+    'Kwazulu-Natal': 'KwaZulu-Natal',
+    'North-West':    'North West',
+}
+
+# Vietnam's six socio-economic regions. The source spells some names with Ð
+# (eth) in place of Đ, so that is normalised before the lookup.
+VNM_REGION_MAP = {
+    # Red River Delta
+    'Hà Nội': 'Red River Delta',
+    'Hải Phòng': 'Red River Delta',
+    'Bắc Ninh': 'Red River Delta',
+    'Hà Nam': 'Red River Delta',
+    'Hải Dương': 'Red River Delta',
+    'Hưng Yên': 'Red River Delta',
+    'Nam Định': 'Red River Delta',
+    'Ninh Bình': 'Red River Delta',
+    'Thái Bình': 'Red River Delta',
+    'Vĩnh Phúc': 'Red River Delta',
+    'Quảng Ninh': 'Red River Delta',
+    # Northern Midlands and Mountains
+    'Hà Giang': 'Northern Midlands and Mountains',
+    'Cao Bằng': 'Northern Midlands and Mountains',
+    'Bắc Kạn': 'Northern Midlands and Mountains',
+    'Tuyên Quang': 'Northern Midlands and Mountains',
+    'Lào Cai': 'Northern Midlands and Mountains',
+    'Yên Bái': 'Northern Midlands and Mountains',
+    'Thái Nguyên': 'Northern Midlands and Mountains',
+    'Lạng Sơn': 'Northern Midlands and Mountains',
+    'Bắc Giang': 'Northern Midlands and Mountains',
+    'Phú Thọ': 'Northern Midlands and Mountains',
+    'Điện Biên': 'Northern Midlands and Mountains',
+    'Lai Châu': 'Northern Midlands and Mountains',
+    'Sơn La': 'Northern Midlands and Mountains',
+    'Hòa Bình': 'Northern Midlands and Mountains',
+    # North Central and Central Coast
+    'Thanh Hóa': 'North Central and Central Coast',
+    'Nghệ An': 'North Central and Central Coast',
+    'Hà Tĩnh': 'North Central and Central Coast',
+    'Quảng Bình': 'North Central and Central Coast',
+    'Quảng Trị': 'North Central and Central Coast',
+    'Thừa Thiên-Huế': 'North Central and Central Coast',
+    'Đà Nẵng': 'North Central and Central Coast',
+    'Quảng Nam': 'North Central and Central Coast',
+    'Quảng Ngãi': 'North Central and Central Coast',
+    'Bình Định': 'North Central and Central Coast',
+    'Phú Yên': 'North Central and Central Coast',
+    'Khánh Hòa': 'North Central and Central Coast',
+    'Ninh Thuận': 'North Central and Central Coast',
+    'Bình Thuận': 'North Central and Central Coast',
+    'Namyit Island': 'North Central and Central Coast',
+    'Sand Cay': 'North Central and Central Coast',
+    'Sin Cowe Island': 'North Central and Central Coast',
+    'Southwest Cay': 'North Central and Central Coast',
+    'Spratly Island': 'North Central and Central Coast',
+    # Central Highlands
+    'Kon Tum': 'Central Highlands',
+    'Gia Lai': 'Central Highlands',
+    'Đắk Lắk': 'Central Highlands',
+    'Đắk Nông': 'Central Highlands',
+    'Lâm Đồng': 'Central Highlands',
+    # Southeast
+    'Bình Phước': 'Southeast',
+    'Tây Ninh': 'Southeast',
+    'Bình Dương': 'Southeast',
+    'Đồng Nai': 'Southeast',
+    'Bà Rịa - Vũng Tàu': 'Southeast',
+    'Hồ Chí Minh': 'Southeast',
+    # Mekong Delta
+    'Long An': 'Mekong Delta',
+    'Tiền Giang': 'Mekong Delta',
+    'Bến Tre': 'Mekong Delta',
+    'Trà Vinh': 'Mekong Delta',
+    'Vĩnh Long': 'Mekong Delta',
+    'Đồng Tháp': 'Mekong Delta',
+    'An Giang': 'Mekong Delta',
+    'Kiến Giang': 'Mekong Delta',  # source misspelling of Kiên Giang
+    'Kiên Giang': 'Mekong Delta',
+    'Cần Thơ': 'Mekong Delta',
+    'Hậu Giang': 'Mekong Delta',
+    'Sóc Trăng': 'Mekong Delta',
+    'Bạc Liêu': 'Mekong Delta',
+    'Cà Mau': 'Mekong Delta',
+}
+
+# Linguistic splits. Szekely Land (Hungarian) and Kurdistan are kept apart.
+# Cameroon keeps its source regions, so it needs no map here.
+ROU_REGION_MAP = {
+    'Alba': 'Transylvania',
+    'Arad': 'Transylvania',
+    'Argeş': 'Wallachia',
+    'Bacău': 'Moldavia',
+    'Bihor': 'Transylvania',
+    'Bistriţa-Năsăud': 'Transylvania',
+    'Botoşani': 'Moldavia',
+    'Braşov': 'Transylvania',
+    'Brăila': 'Wallachia',
+    'Bucureşti': 'Wallachia',
+    'Buzău': 'Wallachia',
+    'Caraş-Severin': 'Banat',
+    'Cluj': 'Transylvania',
+    'Constanţa': 'Dobruja',
+    'Covasna': 'Szekely Land',
+    'Călăraşi': 'Wallachia',
+    'Dolj': 'Wallachia',
+    'Dâmboviţa': 'Wallachia',
+    'Galaţi': 'Moldavia',
+    'Giurgiu': 'Wallachia',
+    'Gorj': 'Wallachia',
+    'Harghita': 'Szekely Land',
+    'Hunedoara': 'Transylvania',
+    'Ialomiţa': 'Wallachia',
+    'Iaşi': 'Moldavia',
+    'Ilfov': 'Wallachia',
+    'Maramureş': 'Transylvania',
+    'Mehedinţi': 'Wallachia',
+    'Mureş': 'Transylvania',
+    'Neamţ': 'Moldavia',
+    'Olt': 'Wallachia',
+    'Prahova': 'Wallachia',
+    'Satu Mare': 'Transylvania',
+    'Sibiu': 'Transylvania',
+    'Suceava': 'Moldavia',
+    'Sălaj': 'Transylvania',
+    'Teleorman': 'Wallachia',
+    'Timiş': 'Banat',
+    'Tulcea': 'Dobruja',
+    'Vaslui': 'Moldavia',
+    'Vrancea': 'Moldavia',
+    'Vâlcea': 'Wallachia',
+}
+
+IRQ_REGION_MAP = {
+    'Al Anbār': 'Central and Southern Iraq',
+    'Al Başrah': 'Central and Southern Iraq',
+    'Al Muthanná': 'Central and Southern Iraq',
+    'Al Qādisīyah': 'Central and Southern Iraq',
+    'An Najaf': 'Central and Southern Iraq',
+    'Arbīl': 'Kurdistan',
+    'As Sulaymānīyah': 'Kurdistan',
+    'Baghdād': 'Central and Southern Iraq',
+    'Bābil': 'Central and Southern Iraq',
+    'Dahūk': 'Kurdistan',
+    'Dhī Qār': 'Central and Southern Iraq',
+    'Diyālá': 'Central and Southern Iraq',
+    'Karbalā’': 'Central and Southern Iraq',
+    'Kirkūk': 'Central and Southern Iraq',
+    'Maysān': 'Central and Southern Iraq',
+    'Nīnawá': 'Central and Southern Iraq',
+    'Wāsiţ': 'Central and Southern Iraq',
+    'Şalāḩ ad Dīn': 'Central and Southern Iraq',
+}
+
+BIH_REGION_MAP = {
+    'Brčko Distrikt': 'Brcko District',
+    'Federacija Bosne i Hercegovine': 'Federation of Bosnia and Herzegovina',
+    'Republika Srpska': 'Republika Srpska',
+}
+
 def process_map():
     if not os.path.exists(INPUT_FILE):
         print(f"❌ Error: Input file not found at {INPUT_FILE}")
@@ -690,16 +846,16 @@ def process_map():
         gdf_ind = gdf_ind.dissolve(by='NAME', as_index=False)
         gdf_final = pd.concat([gdf_rest, gdf_ind], ignore_index=True)
 
-    print("MERGING: Dissolving Russian subdivisions into 8 federal districts...")
+    print("MERGING: Naming the Russian federal subjects...")
     if 'NAME' in gdf_final.columns:
         rus_mask = gdf_final['ISO3'] == 'RUS'
         gdf_rus = gdf_final[rus_mask].copy()
         gdf_rest = gdf_final[~rus_mask].copy()
-        gdf_rus['NAME'] = gdf_rus['NAME'].map(RUS_REGION_MAP).fillna(gdf_rus['NAME'])
+        gdf_rus['NAME'] = gdf_rus['NAME'].map(RUS_NAME_MAP).fillna(gdf_rus['NAME'])
         gdf_rus = gdf_rus.dissolve(by='NAME', as_index=False)
         gdf_final = pd.concat([gdf_rest, gdf_rus], ignore_index=True)
 
-    print("MERGING: Dissolving Norwegian mainland counties into one shape (Svalbard/Jan Mayen, Peter I Island stay separate)...")
+    print("MERGING: Dissolving Norwegian counties into 5 regions (Svalbard/Jan Mayen, Peter I Island stay separate)...")
     if 'NAME' in gdf_final.columns:
         nor_mask = gdf_final['ISO3'] == 'NOR'
         gdf_nor = gdf_final[nor_mask].copy()
@@ -744,12 +900,12 @@ def process_map():
         gdf_hun = gdf_hun.dissolve(by='NAME', as_index=False)
         gdf_final = pd.concat([gdf_rest, gdf_hun], ignore_index=True)
 
-    print("MERGING: Dissolving Swiss cantons into 7 regions...")
+    print("MERGING: Naming the Swiss cantons...")
     if 'NAME' in gdf_final.columns:
         che_mask = gdf_final['ISO3'] == 'CHE'
         gdf_che = gdf_final[che_mask].copy()
         gdf_rest = gdf_final[~che_mask].copy()
-        gdf_che['NAME'] = gdf_che['NAME'].map(CHE_REGION_MAP).fillna(gdf_che['NAME'])
+        gdf_che['NAME'] = gdf_che['NAME'].map(CHE_NAME_MAP).fillna(gdf_che['NAME'])
         gdf_che = gdf_che.dissolve(by='NAME', as_index=False)
         gdf_final = pd.concat([gdf_rest, gdf_che], ignore_index=True)
 
@@ -808,10 +964,14 @@ def process_map():
         mex_mask = gdf_final['ISO3'] == 'MEX'
         gdf_final.loc[mex_mask, 'NAME'] = gdf_final.loc[mex_mask, 'NAME'].replace(MEX_NAME_MAP)
 
-    print("RENAMING: Cleaning up New Zealand region names...")
+    print("MERGING: Cleaning up New Zealand region names and folding in outlying islands...")
     if 'NAME' in gdf_final.columns:
         nzl_mask = gdf_final['ISO3'] == 'NZL'
-        gdf_final.loc[nzl_mask, 'NAME'] = gdf_final.loc[nzl_mask, 'NAME'].replace(NZL_NAME_MAP)
+        gdf_nzl = gdf_final[nzl_mask].copy()
+        gdf_rest = gdf_final[~nzl_mask].copy()
+        gdf_nzl['NAME'] = gdf_nzl['NAME'].replace(NZL_NAME_MAP)
+        gdf_nzl = gdf_nzl.dissolve(by='NAME', as_index=False)
+        gdf_final = pd.concat([gdf_rest, gdf_nzl], ignore_index=True)
 
     print("RENAMING: Translating Belgian region names to English...")
     if 'NAME' in gdf_final.columns:
@@ -849,6 +1009,17 @@ def process_map():
     if 'NAME' in gdf_final.columns:
         pol_mask = gdf_final['ISO3'] == 'POL'
         gdf_final.loc[pol_mask, 'NAME'] = gdf_final.loc[pol_mask, 'NAME'].replace(POL_NAME_MAP)
+
+    print("MERGING: Dissolving regions for South Africa, Vietnam, Romania, Iraq and Bosnia...")
+    if 'NAME' in gdf_final.columns:
+        for iso, names in (('ZAF', ZAF_NAME_MAP), ('VNM', VNM_REGION_MAP), ('ROU', ROU_REGION_MAP),
+                           ('IRQ', IRQ_REGION_MAP), ('BIH', BIH_REGION_MAP), ('CMR', {})):
+            mask = gdf_final['ISO3'] == iso
+            gdf_iso = gdf_final[mask].copy()
+            gdf_rest = gdf_final[~mask].copy()
+            gdf_iso['NAME'] = gdf_iso['NAME'].str.replace('Ð', 'Đ').replace(names)
+            gdf_iso = gdf_iso.dissolve(by='NAME', as_index=False)
+            gdf_final = pd.concat([gdf_rest, gdf_iso], ignore_index=True)
 
     print("RENAMING: Normalizing non-ASCII country name columns...")
     COUNTRY_NAME_MAP = {

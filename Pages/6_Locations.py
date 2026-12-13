@@ -9,8 +9,9 @@ import shapely
 import geopandas as gpd
 from shapely.geometry import shape as shp_shape
 import math
-from shapely.ops import unary_union
+from shapely.ops import unary_union, polylabel
 from background import set_random_sarah_background
+from languages import SEP, WRITTEN, leaves_for
 
 # --- Configuration & Constants ---
 st.set_page_config(layout="wide", page_title="Map Stats")
@@ -19,141 +20,54 @@ set_random_sarah_background(__file__, lightness_level=0.7)
 
 COLORS = {'michael': '#221e8f', 'sarah': '#8a005c', 'neutral': '#696761'}
 
-LANGUAGE_EMOJIS = {
-    'English':           '🇬🇧',
-    'Spanish':           '🇪🇸',
-    'French':            '🇫🇷',
-    'Portuguese':        '🇵🇹',
-    'Germanic':          '🇩🇪',
-    'Other Romance':     '🇮🇹',
-    'Slavic (Latin)':    '🇵🇱',
-    'Slavic (Cyrillic)': '🇷🇺',
-    'Slavic (Mixed)':    '🇧🇦',
-    'East Asian Scripts':'🇨🇳',
-    'Arabic Script':     '🇸🇦',
-    'Brahmic Script':    '🇮🇳',
-    'Hebrew Script':     '🇮🇱',
-    'Greek Script':      '🇬🇷',
-    'Georgian Script':   '🇬🇪',
-    'Armenian Script':   '🇦🇲',
-    'Turkic':            '🇹🇷',
-    'Other European':    '🇫🇮',
-    'Asian Latin Script':'🇮🇩',
-}
+# --- Languages and writing systems ---
+# Every place is tagged with the written languages on its signs (see languages.py).
+# The page shows them at whatever depth of the tree has been opened,
+# and a round counts in full for every category it lands in.
+LANG_SEP = SEP
+# One tree of written languages, grouped by how they look on signs
+TREES = {'Languages': WRITTEN}
+LEAF_COLS = {'Languages': 'Lang_Leaves'}
+# A group is opened at first when at least two of its branches have this many
+# rounds, so the default depth follows where the games actually are
+DEFAULT_SPLIT_MIN = 10
 
-# ISO3 to Primary Language/Script Mapping
-ISO_LANGUAGE_MAP = {
-    # English
-    'USA': 'English', 'GBR': 'English', 'AUS': 'English', 'CAN': 'English', 'NZL': 'English', 
-    'IRL': 'English', 'JAM': 'English', 'BHS': 'English', 
-    'BRB': 'English', 'GUY': 'English', 'TTO': 'English', 'ATG': 'English', 'DMA': 'English', 
-    'GRD': 'English', 'KNA': 'English', 'LCA': 'English', 'VCT': 'English', 'BLZ': 'English',
-    'NGA': 'English', 'GHA': 'English', 'SLE': 'English', 'LBR': 'English', 'GMB': 'English',
-    'UGA': 'English', 'ZMB': 'English', 'ZWE': 'English', 'BWA': 'English', 'NAM': 'English',
-    'SGP': 'English', 'PNG': 'English', 'KEN': 'English',
-    
-    # Spanish
-    'ESP': 'Spanish', 'MEX': 'Spanish', 'COL': 'Spanish', 'ARG': 'Spanish', 'PER': 'Spanish', 
-    'VEN': 'Spanish', 'CHL': 'Spanish', 'ECU': 'Spanish', 'GTM': 'Spanish', 'CUB': 'Spanish', 
-    'BOL': 'Spanish', 'DOM': 'Spanish', 'HND': 'Spanish', 'PRY': 'Spanish', 'SLV': 'Spanish', 
-    'NIC': 'Spanish', 'CRI': 'Spanish', 'PAN': 'Spanish', 'URY': 'Spanish', 'GNQ': 'Spanish',
-    'PRI': 'Spanish', # Puerto Rico
-    
-    # Portuguese
-    'BRA': 'Portuguese', 'PRT': 'Portuguese', 'MOZ': 'Portuguese', 'AGO': 'Portuguese', 
-    'GNB': 'Portuguese', 'TLS': 'Portuguese', 'CPV': 'Portuguese', 'STP': 'Portuguese',
-    
-    # French
-    'FRA': 'French', 'COD': 'French', 'MAD': 'French', 'CIV': 'French', 
-    'BFA': 'French', 'NER': 'French', 'SEN': 'French', 'MLI': 'French', 'RWA': 'French', 
-    'GIN': 'French', 'TCD': 'French', 'HTI': 'French', 'MDG': 'French', 
-    'BEN': 'French', 'TGO': 'French', 'CAF': 'French', 'COG': 'French', 'GAB': 'French', 
-    'DJI': 'French', 'MCO': 'French', 'VUT': 'French', 'SYC': 'French', 'BDI': 'French',
-    'CMR': 'French',
-    
-    # Other Romance
-    'ITA': 'Other Romance', 'SMR': 'Other Romance', 'VAT': 'Other Romance', 
-    'AND': 'Other Romance', 'ROU': 'Other Romance', 'MDA': 'Other Romance',
 
-    # Germanic (Excluding English)
-    'DEU': 'Germanic', 'AUT': 'Germanic', 'LIE': 'Germanic', # German
-    'NLD': 'Germanic', 'SUR': 'Germanic', # Dutch
-    'SWE': 'Germanic', 'NOR': 'Germanic', 'DNK': 'Germanic', 'ISL': 'Germanic', # Nordic
-    'LUX': 'Germanic',
-    
-    # Other European (Unique/Isolates/Uralic/Baltic)
-    'ALB': 'Other European', # Albanian
-    'HUN': 'Other European', # Hungarian
-    'MLT': 'Other European', # Maltese
-    'FIN': 'Other European', 'EST': 'Other European', # Finnic
-    'LVA': 'Other European', 'LTU': 'Other European', # Baltic
+def count_nodes(tree, leaves):
+    """Rounds per tree node, from a series of each round's leaves joined with
+    LANG_SEP. A round counts once for every node above its leaves."""
+    counts = {}
+    for leaves_text, n in leaves.value_counts().items():
+        if leaves_text == 'Other':
+            continue
+        nodes = set()
+        for leaf in leaves_text.split(LANG_SEP):
+            nodes.add(leaf)
+            nodes.update(tree.ancestors(leaf))
+        for node in nodes:
+            counts[node] = counts.get(node, 0) + n
+    return counts
 
-    # Turkic
-    'TUR': 'Turkic', 'AZE': 'Turkic', 'KAZ': 'Turkic',
 
-    # Slavic (Latin Script)
-    'POL': 'Slavic (Latin)', 'CZE': 'Slavic (Latin)', 'SVK': 'Slavic (Latin)',
-    'SVN': 'Slavic (Latin)', 'HRV': 'Slavic (Latin)',
-    'BIH': 'Slavic (Latin)', 'SRB': 'Slavic (Latin)', 'MNE': 'Slavic (Latin)',
-    'MKD': 'Slavic (Latin)', 
-    
-    # Slavic (Cyrillic Script)
-    'RUS': 'Slavic (Cyrillic)', 'BLR': 'Slavic (Cyrillic)', 'UKR': 'Slavic (Cyrillic)', 
-    'BGR': 'Slavic (Cyrillic)', 'MKD': 'Slavic (Cyrillic)', 
-    
-    # East Asian Scripts
-    'CHN': 'East Asian Scripts', 'TWN': 'East Asian Scripts', 
-    'JPN': 'East Asian Scripts', 'KOR': 'East Asian Scripts', 'PRK': 'East Asian Scripts',
+def default_open(tree, leaves):
+    counts = count_nodes(tree, leaves)
+    opened = set()
+    def walk(nodes):
+        for node in nodes:
+            kids = tree.children[node]
+            if sum(counts.get(k, 0) >= DEFAULT_SPLIT_MIN for k in kids) >= 2:
+                opened.add(node)
+                walk(kids)
+    walk(tree.roots)
+    return frozenset(opened)
 
-    # Asian Latin Script
-    'VNM': 'Asian Latin Script', 'IDN': 'Asian Latin Script', 'PHL': 'Asian Latin Script',
-    'MYS': 'Asian Latin Script', 'BRN': 'Asian Latin Script',
 
-    # Brahmic Script (Indic family)
-    'IND': 'Brahmic Script', 'BGD': 'Brahmic Script', 'NPL': 'Brahmic Script',
-    'LKA': 'Brahmic Script', 'BTN': 'Brahmic Script', 'THA': 'Brahmic Script',
-    'LAO': 'Brahmic Script', 'KHM': 'Brahmic Script', 'MMR': 'Brahmic Script',
-    
-    # Arabic Script
-    'EGY': 'Arabic Script', 'DZA': 'Arabic Script', 'SDN': 'Arabic Script', 'IRQ': 'Arabic Script', 
-    'MAR': 'Arabic Script', 'SAU': 'Arabic Script', 'YEM': 'Arabic Script', 'SYR': 'Arabic Script', 
-    'TUN': 'Arabic Script', 'SOM': 'Arabic Script', 'JOR': 'Arabic Script', 'LBY': 'Arabic Script', 
-    'PSE': 'Arabic Script', 'LBN': 'Arabic Script', 'OMN': 'Arabic Script', 'KWT': 'Arabic Script', 
-    'MRT': 'Arabic Script', 'QAT': 'Arabic Script', 'BHR': 'Arabic Script', 'ARE': 'Arabic Script',
-    'IRN': 'Arabic Script', 'AFG': 'Arabic Script', 'PAK': 'Arabic Script',
+def explode_languages(df):
+    """One row per category, so a place with several counts in full for each."""
+    return (df.assign(Language=df['Language'].str.split(LANG_SEP, regex=False))
+              .explode('Language')
+              .reset_index(drop=True))
 
-    # Greek Script
-    'GRC': 'Greek Script', 
-
-    # Hebrew Script
-    'ISR': 'Hebrew Script',
-
-    # Georgian Script
-    'GEO': 'Georgian Script',
-
-    # Armenian Script
-    'ARM': 'Armenian Script',
-
-    # --- Overseas Territories & Dependencies ---
-    # UK
-    'GIB': 'English', 'BMU': 'English', 'CYM': 'English', 'VGB': 'English', 'TCA': 'English', 'AIA': 'English', 'MSR': 'English', 'FLK': 'English', 'SHN': 'English', 'IOT': 'English', 'SGS': 'English', 'PCN': 'English', 'IMN': 'English', 'JEY': 'English', 'GGY': 'English',
-    # USA
-    'GUM': 'English', 'VIR': 'English', 'ASM': 'English', 'MNP': 'English',
-    # France
-    'GLP': 'French', 'MTQ': 'French', 'GUF': 'French', 'REU': 'French', 'MYT': 'French', 'PYF': 'French', 'NCL': 'French', 'MAF': 'French', 'BLM': 'French', 'SPM': 'French', 'WLF': 'French',
-    # Netherlands
-    'ABW': 'Germanic', 'CUW': 'Germanic', 'SXM': 'Germanic', 'BES': 'Germanic',
-    # Denmark
-    'GRL': 'Germanic', 'FRO': 'Germanic',
-    # Australia
-    'CXR': 'English', 'CCK': 'English', 'NFK': 'English',
-    # Norway
-    'SJM': 'Germanic',
-    # China
-    'HKG': 'East Asian Scripts', 'MAC': 'East Asian Scripts',
-    # New Zealand
-    'COK': 'English', 'NIU': 'English', 'TKL': 'English'
-}
 
 # --- Universal Territory to Parent Map ---
 TERRITORY_PARENT_MAP = {
@@ -189,9 +103,8 @@ TERRITORY_PARENT_MAP = {
 # map's subdivision list for that parent ISO3 (verified by hand against the
 # actual Custom_World_Map_New.json contents) — used so the "Subdivisions" coverage
 # column's total doesn't undercount real territories the map simply has no
-# boundary for (e.g. UK's Isle of Man, Anguilla, Bermuda, ...).
+# boundary for.
 EXTRA_TERRITORIES_NOT_IN_MAP = {
-    'GBR': ['JEY', 'GGY', 'IMN', 'GIB', 'AIA', 'BMU', 'CYM', 'FLK', 'IOT', 'MSR', 'PCN', 'SGS', 'SHN', 'TCA', 'VGB'],
     'AUS': ['CXR', 'CCK', 'NFK'],
     'DNK': ['GRL', 'FRO'],
     'NZL': ['COK', 'NIU', 'TKL'],
@@ -241,8 +154,27 @@ MICROSTATES = {
     "Christmas Island": (-10.49, 105.6275), "Hong Kong": (22.3964, 114.1095), "Macao": (22.1987, 113.5439),
     "Faroe Islands": (61.8926, -6.9118), "Trinidad and Tobago": (10.6918, -61.2225), "Norfolk Island": (-29.033333, 167.95),
     "Easter Island": (-27.12, -109.35), "Aland": (60.25, 20.366667), "Puerto Rico": (18.2208, -66.5901),
-    "New Caledonia": (-20.9043, 165.6180), "Falkland Islands": (-51.7963, -59.5236)
+    "New Caledonia": (-20.9043, 165.6180), "Falkland Islands": (-51.7963, -59.5236),
+    "British Indian Ocean Territory": (-7.3195, 72.4229), "Pitcairn": (-25.0663, -130.1005),
+    "South Georgia": (-54.4296, -36.5879)
 }
+
+# Hover names come from country_converter's short names, which spell some
+# microstates differently from the keys above.
+for _alias, _name in {
+    "Vatican": "Vatican City", "St. Lucia": "Saint Lucia",
+    "St. Kitts and Nevis": "Saint Kitts and Nevis",
+    "St. Vincent and the Grenadines": "Saint Vincent and the Grenadines",
+    "Micronesia, Fed. Sts.": "Micronesia", "Cabo Verde": "Cape Verde",
+    "St. Helena": "Saint Helena", "United States Virgin Islands": "US Virgin Islands",
+    "St. Pierre and Miquelon": "Saint Pierre and Miquelon",
+    "Wallis and Futuna Islands": "Wallis and Futuna", "Saint-Martin": "Saint Martin",
+    "St. Barths": "Saint Barthelemy", "Curaçao": "Curacao",
+    "Bonaire, Saint Eustatius and Saba": "Bonaire",
+    "Cocos (Keeling) Islands": "Cocos Islands", "Macau": "Macao",
+    "Åland Islands": "Aland",
+}.items():
+    MICROSTATES[_alias] = MICROSTATES[_name]
 
 @st.cache_resource
 def get_country_converter():
@@ -323,6 +255,84 @@ st.markdown("""
     [data-testid="stSidebar"] button[kind="secondary"]:hover * {
         color: #3a3935 !important;
     }
+    /* Group switch: pill chips */
+    .st-key-loc_group_bar button {
+        border-radius: 20px !important;
+        min-height: 0 !important;
+        padding: 2px 14px !important;
+    }
+    .st-key-loc_group_bar button[kind="primary"],
+    .st-key-loc_tree button[kind="primary"] {
+        background-color: #3a3935 !important;
+        border-color: #3a3935 !important;
+    }
+    .st-key-loc_group_bar button[kind="primary"] *,
+    .st-key-loc_tree button[kind="primary"] * { color: #eae8dc !important; }
+    .st-key-loc_group_bar button[kind="secondary"] {
+        background-color: #d9d7cc !important;
+        border-color: #d9d7cc !important;
+    }
+    .st-key-loc_group_bar button[kind="secondary"] * { color: #3a3935 !important; }
+
+    /* The language tree: an outline on a solid panel, rows touching so the
+       branch lines run on from one row to the next */
+    .st-key-loc_tree {
+        background-color: rgba(234, 232, 220, 0.94);
+        border-radius: 14px;
+        padding: 12px 16px;
+    }
+    .st-key-loc_tree [class*="st-key-loc_tree_fam_"] { margin-bottom: -4px; }
+    .st-key-loc_tree [class*="st-key-loc_tree_row_"] {
+        height: 28px;
+        min-height: 28px;
+        flex-wrap: nowrap;
+    }
+    .st-key-loc_tree [class*="st-key-loc_tree_row_"] > div { margin: 0 !important; }
+    .ltree { display: flex; height: 28px; }
+    .ltree span { position: relative; width: 22px; height: 28px; flex: none; }
+    .ltree .v::before, .ltree .t::before, .ltree .l::before {
+        content: ""; position: absolute; left: 10px; top: 0; bottom: 0;
+        border-left: 1.5px solid #8f8d85;
+    }
+    .ltree .l::before { bottom: 50%; }
+    .ltree .t::after, .ltree .l::after, .ltree .h::after {
+        content: ""; position: absolute; left: 10px; right: 0; top: 50%;
+        border-top: 1.5px solid #8f8d85;
+    }
+    .ltree .h::after { left: 0; right: 4px; }
+    /* Names: small pills, groups in bold */
+    .st-key-loc_tree [class*="st-key-loc_tree_p"] button {
+        border-radius: 20px !important;
+        min-height: 0 !important;
+        height: 24px !important;
+        padding: 0 10px !important;
+        white-space: nowrap;
+    }
+    .st-key-loc_tree [class*="st-key-loc_tree_p"] button p { font-size: 0.85rem !important; }
+    .st-key-loc_tree [class*="st-key-loc_tree_pg_"] button p { font-weight: 700 !important; }
+    .st-key-loc_tree button[kind="secondary"] {
+        background-color: #d9d7cc !important;
+        border-color: #d9d7cc !important;
+    }
+    .st-key-loc_tree button[kind="secondary"] * { color: #3a3935 !important; }
+    .st-key-loc_tree button[kind="secondary"]:hover { border-color: #8f8d85 !important; }
+    /* Open / close arrows: a small round knob where the branches meet */
+    .st-key-loc_tree [class*="st-key-loc_tree_x"] button {
+        width: 22px !important;
+        min-width: 22px !important;
+        height: 22px !important;
+        min-height: 0 !important;
+        padding: 0 !important;
+        border-radius: 50% !important;
+        background-color: #c8c6bb !important;
+        justify-content: center;
+    }
+    .st-key-loc_tree [class*="st-key-loc_tree_x"] button p {
+        font-size: 0.8rem !important;
+        line-height: 1 !important;
+        color: #3a3935 !important;
+    }
+    .st-key-loc_tree [class*="st-key-loc_tree_x"] button:hover { background-color: #b3b1a6 !important; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -365,6 +375,10 @@ def load_data(mtime):
         fill_missing_scores('Michael', m_col)
         fill_missing_scores('Sarah', s_col)
 
+        # Only rounds that both players played count anywhere on this page
+        df = df[df[m_col or 'Michael Geography Score'].notna()
+                & df[s_col or 'Sarah Geography Score'].notna()].copy()
+
         # --- TAIWAN DATA FIX ---
         mask_tw_data = (df['Country'] == 'China') & (df['Subdivision'] == 'Taiwan')
         df.loc[mask_tw_data, 'Country'] = 'Taiwan'
@@ -384,34 +398,13 @@ def load_data(mtime):
         df["Continent"] = df["Country"].map(cont_map)
         df["UN_Region"] = df["Country"].map(reg_map)
         
-        # Language Map
-        df["Language"] = df["ISO3"].map(ISO_LANGUAGE_MAP).fillna("Other")
-        
-        # Special Language Logic for Quebec
-        df.loc[(df['ISO3'] == 'CAN') & (df['Subdivision'].isin(['Québec', 'Quebec'])), 'Language'] = 'French'
-        
-        # Special Language Logic for Puerto Rico
-        df.loc[(df['ISO3'] == 'USA') & (df['Subdivision'] == 'Puerto Rico'), 'Language'] = 'Spanish'
-
-        # Special Language Logic for Belgium
-        df.loc[(df['ISO3'] == 'BEL') & (df['Subdivision'] == 'Flanders'), 'Language'] = 'Germanic'
-        df.loc[(df['ISO3'] == 'BEL') & (df['Subdivision'] == 'Wallonia'), 'Language'] = 'French'
-        df.loc[(df['ISO3'] == 'BEL') & (df['Subdivision'] == 'Brussels Capital Region'), 'Language'] = 'French'
-
-        # Special Language Logic for Switzerland (cantons dissolved into 7 macroregions in Build_Map.py)
-        _che_french   = ['Lake Geneva Region']
-        _che_italian_romansch  = ['Ticino']
-        _che_germanic = [
-            'Espace Mittelland', 'Northwestern Switzerland', 'Zurich',
-            'Eastern Switzerland', 'Central Switzerland'
-        ]
-        df.loc[(df['ISO3'] == 'CHE') & (df['Subdivision'].isin(_che_french)),   'Language'] = 'French'
-        df.loc[(df['ISO3'] == 'CHE') & (df['Subdivision'].isin(_che_italian_romansch)),  'Language'] = 'Other Romance'
-        df.loc[(df['ISO3'] == 'CHE') & (df['Subdivision'].isin(_che_germanic)), 'Language'] = 'Germanic'
-        
-        # Special Logic for China Subdivisions (Overlapping Languages) -> Set to "Other"
-        chn_subdivs_other = ['Hong Kong', 'Macau', 'Macao', 'Tibet', 'Xizang Zizhiqu', 'Xinjiang', 'Xinjiang Uygur Zizhiqu']
-        df.loc[(df['ISO3'] == 'CHN') & (df['Subdivision'].isin(chn_subdivs_other)), 'Language'] = 'Other'
+        # Written languages on signs (each place may have several, joined with LANG_SEP).
+        # Recorded names are matched under the map's spelling of the region.
+        subs = [SPLIT_CONFIG.get(i, {}).get('map', {}).get(s, s)
+                for i, s in zip(df["ISO3"], df["Subdivision"])]
+        df["Lang_Leaves"] = [leaves_for(i, s) for i, s in zip(df["ISO3"], subs)]
+        # Replaced by the categories at the chosen depth in the Languages view
+        df["Language"] = df["Lang_Leaves"]
         
         return df
     except FileNotFoundError:
@@ -465,39 +458,20 @@ def load_map():
         suffixes_to_remove = [' (UK)', ' (France)', ' (US)', ' (Netherlands)', ' (Denmark)', ' (Australia)', ' (New Zealand)', ' (China)']
         for suffix in suffixes_to_remove:
             gdf['NAME'] = gdf['NAME'].str.replace(suffix, '', regex=False)
-        
+
+        # UK territories use their short names, matching the Daily page's
+        # Subdivision options (e.g. "Falkland Islands", not "... (Malvinas)")
+        if 'COUNTRY' in gdf.columns:
+            uk_dep = gdf['ISO3'].map(TERRITORY_PARENT_MAP) == 'GBR'
+            gdf.loc[uk_dep, 'NAME'] = gdf.loc[uk_dep, 'COUNTRY']
+
         # Enrich Map Data
         clean_isos = [x for x in gdf['ISO3'].unique() if x != 'UNK']
         gdf['Continent'] = gdf['ISO3'].map(dict(zip(clean_isos, cc.convert(names=clean_isos, to="continent")))).fillna("Unknown")
         gdf['UN_Region'] = gdf['ISO3'].map(dict(zip(clean_isos, cc.convert(names=clean_isos, to="UNregion")))).fillna("Unknown")
-        gdf['Language'] = gdf['ISO3'].map(ISO_LANGUAGE_MAP).fillna("Other")
+        gdf['Lang_Leaves'] = [leaves_for(i, n) for i, n in zip(gdf['ISO3'], gdf['NAME'])]
+        gdf['Language'] = gdf['Lang_Leaves']
         
-        # Special Map Logic for Quebec
-        gdf.loc[(gdf['ISO3'] == 'CAN') & (gdf['NAME'] == 'Quebec'), 'Language'] = 'French'
-        
-        # Special Map Logic for Puerto Rico
-        gdf.loc[(gdf['ISO3'] == 'USA') & (gdf['NAME'] == 'Puerto Rico'), 'Language'] = 'Spanish'
-        
-        # Special Map Logic for China Subdivisions -> "Other"
-        chn_map_names = ['Hong Kong', 'Macau', 'Tibet', 'Xinjiang']
-        gdf.loc[(gdf['ISO3'] == 'CHN') & (gdf['NAME'].isin(chn_map_names)), 'Language'] = 'Other'
-
-        # Special Map Logic for Belgium
-        gdf.loc[(gdf['ISO3'] == 'BEL') & (gdf['NAME'] == 'Flanders'), 'Language'] = 'Germanic'
-        gdf.loc[(gdf['ISO3'] == 'BEL') & (gdf['NAME'] == 'Wallonia'), 'Language'] = 'French'
-        gdf.loc[(gdf['ISO3'] == 'BEL') & (gdf['NAME'] == 'Brussels Capital Region'), 'Language'] = 'French'
-
-        # Special Map Logic for Switzerland (cantons dissolved into 7 macroregions in Build_Map.py)
-        _che_map_french   = ['Lake Geneva Region']
-        _che_map_italian_romansch  = ['Ticino']
-        _che_map_germanic = [
-            'Espace Mittelland', 'Northwestern Switzerland', 'Zurich',
-            'Eastern Switzerland', 'Central Switzerland'
-        ]
-        gdf.loc[(gdf['ISO3'] == 'CHE') & (gdf['NAME'].isin(_che_map_french)),   'Language'] = 'French'
-        gdf.loc[(gdf['ISO3'] == 'CHE') & (gdf['NAME'].isin(_che_map_italian_romansch)),  'Language'] = 'Other Romance'
-        gdf.loc[(gdf['ISO3'] == 'CHE') & (gdf['NAME'].isin(_che_map_germanic)), 'Language'] = 'Germanic'
-
         # Brussels is geographically enclosed by Flanders — subtract it so Brussels remains visible
         bru_rows = gdf[(gdf['ISO3'] == 'BEL') & (gdf['NAME'] == 'Brussels Capital Region')]
         fla_rows = gdf[(gdf['ISO3'] == 'BEL') & (gdf['NAME'] == 'Flanders')]
@@ -537,7 +511,7 @@ def precompute_iso_merged(_gdf):
     """Pre-merge each country's subdivision polygons into one shape per ISO3 (runs once at startup).
     Merging is crack-free for topologically-consistent mapshaper output (see _safe_union)."""
     if _gdf is None: return None
-    cols = [c for c in ['ISO3', 'Continent', 'UN_Region', 'Language', 'geometry'] if c in _gdf.columns]
+    cols = [c for c in ['ISO3', 'Continent', 'UN_Region', 'Language', 'Lang_Leaves', 'geometry'] if c in _gdf.columns]
     sub = _gdf[cols].copy()
     attrs = sub.drop(columns='geometry').groupby('ISO3', as_index=False).first()
     geoms = sub.groupby('ISO3')['geometry'].agg(_safe_union).reset_index()
@@ -547,17 +521,21 @@ def precompute_iso_merged(_gdf):
 
 _stats_mtime = os.path.getmtime("./Data/Timeguessr_Stats.csv") if os.path.exists("./Data/Timeguessr_Stats.csv") else 0
 data = load_data(_stats_mtime)
+# Taken from every round played, so it does not move with the date range
+DEFAULT_OPEN = {group: default_open(TREES[group], data[col]) for group, col in LEAF_COLS.items()}
+# Every node with rounds ever, which decides the colours (stable over date ranges)
+ALL_COUNTS = {group: count_nodes(TREES[group], data[col]) for group, col in LEAF_COLS.items()}
 base_gdf, valid_map_names = load_map()
 iso_gdf = precompute_iso_merged(base_gdf)
 
 # Countries whose map supports subdivision splits (mirrors COUNTRIES_TO_KEEP_SPLIT in
-# Build_Map.py). NOR and FIN only split off their detached territories (Svalbard/Jan
-# Mayen, Peter I Island, Aland) now — their mainlands are a single merged shape.
+# Build_Map.py). FIN only splits off Aland — its mainland is a single merged shape.
 _splittable_isos = {
     'USA', 'GBR', 'FRA', 'NLD', 'ITA', 'CAN', 'DEU', 'POL',
     'SWE', 'JPN', 'AUS', 'CHN', 'CHE', 'HUN', 'GRC', 'DNK',
     'NOR', 'ESP', 'FIN', 'IRL', 'RUS', 'BRA', 'BEL',
-    'NZL', 'IND', 'MEX', 'TUR', 'AUT',
+    'NZL', 'IND', 'MEX', 'TUR', 'AUT', 'ZAF', 'VNM',
+    'ROU', 'CMR', 'IRQ', 'BIH',
 }
 
 def _has_split_cases(iso):
@@ -591,6 +569,8 @@ _EXTRA_NAMES = {
     'SWE': 'Sweden', 'HUN': 'Hungary', 'DNK': 'Denmark',
     'FIN': 'Finland', 'NZL': 'New Zealand',
     'TUR': 'Turkiye', 'AUT': 'Austria',
+    'ZAF': 'South Africa', 'VNM': 'Vietnam',
+    'ROU': 'Romania', 'CMR': 'Cameroon', 'IRQ': 'Iraq', 'BIH': 'Bosnia and Herzegovina',
 }
 for _iso in sorted(_splittable_isos - set(SPLIT_CONFIG.keys())):
     split_options[_EXTRA_NAMES.get(_iso, _iso)] = _iso
@@ -604,6 +584,7 @@ def generate_dynamic_map_layer(_gdf, _iso_gdf, active_iso_tuple, active_splits, 
     Non-split countries use pre-merged ISO-level geometries (seam-free).
     Split countries and overseas territories use individual subdivision rows.
     All row operations are vectorized to preserve GeoDataFrame type throughout.
+    The Languages view draws its own map (see place_shapes).
     """
     if _gdf is None: return None
 
@@ -635,7 +616,7 @@ def generate_dynamic_map_layer(_gdf, _iso_gdf, active_iso_tuple, active_splits, 
     work_gdf = gpd.GeoDataFrame(pd.concat(parts, ignore_index=True), geometry='geometry')
     if work_gdf.empty: return None
 
-    # 3. Set ISO3_Effective; reassign Continent/UN_Region/Language for territories (vectorized)
+    # 3. Set ISO3_Effective; reassign Continent/UN_Region for territories (vectorized)
     work_gdf['ISO3_Effective'] = work_gdf['ISO3']
     for dep_iso, parent_iso in TERRITORY_PARENT_MAP.items():
         if parent_iso not in active_iso_set: continue
@@ -645,7 +626,7 @@ def generate_dynamic_map_layer(_gdf, _iso_gdf, active_iso_tuple, active_splits, 
         parent_rows = _gdf[_gdf['ISO3'] == parent_iso]
         if not parent_rows.empty:
             p = parent_rows.iloc[0]
-            for col in ('Continent', 'UN_Region', 'Language'):
+            for col in ('Continent', 'UN_Region'):
                 if col in work_gdf.columns and col in parent_rows.columns:
                     work_gdf.loc[dep_mask, col] = p[col]
 
@@ -664,7 +645,7 @@ def generate_dynamic_map_layer(_gdf, _iso_gdf, active_iso_tuple, active_splits, 
     if work_gdf.empty: return None
 
     # 5. Assign dissolve key (vectorized)
-    attr_col = {'Continents': 'Continent', 'UN Regions': 'UN_Region', 'Languages': 'Language'}.get(view_mode)
+    attr_col = {'Continents': 'Continent', 'UN Regions': 'UN_Region'}.get(view_mode)
     if attr_col and attr_col in work_gdf.columns:
         key_series = work_gdf[attr_col].astype(str)
     else:
@@ -688,11 +669,120 @@ def generate_dynamic_map_layer(_gdf, _iso_gdf, active_iso_tuple, active_splits, 
     dissolved['geometry'] = shapely.transform(dissolved['geometry'].values, lambda c: np.round(c, 3))
     return json.loads(dissolved.to_json())
 
+@st.cache_resource
+def place_shapes(_gdf, _iso_gdf, language_group):
+    """Every place on the map as one shape, for the Languages view: a whole
+    country, or each of its regions where they differ in language.
+
+    Returns (places, regional ISO3s, aliases). `places` maps a place id
+    ("ISO3|region") to (iso, region, leaves with the main one first, geometry).
+    Aliases map (parent ISO3, name) to the id of a territory that rounds record
+    as a region of its parent, like Gibraltar under the United Kingdom."""
+    leaf_col = LEAF_COLS[language_group]
+    gdf = _gdf[_gdf['ISO3'] != 'UNK']
+    per_iso = gdf.groupby('ISO3')[leaf_col].nunique()
+    regional = set(per_iso[per_iso > 1].index)
+
+    places = {}
+    for iso, leaves, geom in zip(_iso_gdf['ISO3'], _iso_gdf[leaf_col], _iso_gdf['geometry']):
+        if iso != 'UNK' and iso not in regional:
+            places[f"{iso}|"] = (iso, "", leaves, geom)
+    for (iso, name), group in gdf[gdf['ISO3'].isin(regional)].groupby(['ISO3', 'NAME']):
+        places[f"{iso}|{name}"] = (iso, name, group[leaf_col].iloc[0], _safe_union(group['geometry']))
+
+    aliases = {}
+    for iso, name in gdf[gdf['ISO3'].isin(TERRITORY_PARENT_MAP.keys())][['ISO3', 'NAME']].drop_duplicates().values:
+        if iso not in regional:
+            aliases[(TERRITORY_PARENT_MAP[iso], name)] = f"{iso}|"
+    return places, frozenset(regional), aliases
+
+
+@st.cache_data(max_entries=64)
+def merged_areas(_places, language_group, groups):
+    """Dissolves places into one shape per area. `groups` is a tuple of
+    (area key, place ids). Returns {key: (geojson geometry, label points)}:
+    a label point (lon, lat, area, width) for each piece big enough to carry a name."""
+    out = {}
+    for key, pids in groups:
+        geom = _safe_union([_places[p][3] for p in pids])
+        geom = shapely.make_valid(geom.simplify(0.005, preserve_topology=True))
+        polys = [g for g in getattr(geom, 'geoms', [geom]) if g.geom_type == 'Polygon']
+        # The biggest piece, and up to three more that are sizeable on their own
+        labels = []
+        for i, poly in enumerate(sorted(polys, key=lambda g: -g.area)):
+            if poly.area < (2.5 if i == 0 else 20) or i > 3:   # square degrees
+                break
+            pt = polylabel(poly, tolerance=0.3)
+            x0, y0, x1, y1 = poly.bounds
+            # Kept off the top edge, where names would be cut off
+            labels.append((pt.x, min(pt.y, 70), poly.area, x1 - x0))
+        geom = shapely.transform(geom, lambda c: np.round(c, 3))
+        out[key] = (shapely.geometry.mapping(geom), labels)
+    return out
+
+
+NEUTRAL = "#8f8d85"          # English: the familiar one
+NO_ROUNDS = "#c8c6bb"
+_LIGHTNESS = (0.44, 0.62, 0.34, 0.54)
+
+
+def _hsl(h, s, l):
+    import colorsys
+    r, g, b = colorsys.hls_to_rgb(h % 1.0, l, s)
+    return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
+
+
+def node_colours(tree, open_nodes, counts):
+    """A colour for every node, given which groups are open. The categories
+    shown run round the colour wheel in tree order, each taking a slice sized by
+    its rounds (square-rooted), with a gap between families. So related languages
+    get related colours and the busiest ones end up furthest apart; neighbours
+    also alternate light and dark. An open group takes the middle of its
+    branches' colours. `counts` decides which nodes have rounds to show."""
+    neutral = {'English'}
+    stops = []                              # (node, centre of its slice)
+    pos = 0.0
+    family_gap, branch_gap = 3.0, 1.0
+    def walk(node, depth):
+        nonlocal pos
+        if node in neutral:
+            return
+        kids = [k for k in tree.children[node] if counts.get(k) and k not in neutral]
+        if node in open_nodes and kids:
+            for i, kid in enumerate(kids):
+                if i and depth == 1:
+                    pos += branch_gap
+                walk(kid, depth + 1)
+        else:
+            width = math.sqrt(counts.get(node, 1))
+            stops.append((node, pos + width / 2))
+            pos += width
+    for i, root in enumerate(r for r in tree.roots if counts.get(r) and r not in neutral):
+        if i:
+            pos += family_gap
+        walk(root, 1)
+
+    colours = {n: NEUTRAL for n in neutral}
+    span = max(pos + family_gap, 1)
+    hue = {}
+    for k, (node, p) in enumerate(stops):
+        hue[node] = 0.6 + p / span           # start at blue
+        colours[node] = _hsl(hue[node], 0.58, _LIGHTNESS[k % len(_LIGHTNESS)])
+    for node in tree.parent:
+        if node not in colours:
+            inside = [hue[n] for n in hue if node in tree.ancestors(n)]
+            colours[node] = _hsl(sum(inside) / len(inside), 0.5, 0.44) if inside else NEUTRAL
+    return colours
+
 # --- Stats Calculation ---
 
 @st.cache_data
 def calculate_stats(df, active_splits, view_mode, metric, score_mode):
     df_work = df.copy()
+    if df_work.empty:
+        return pd.DataFrame(columns=['Join_Key', 'Count'])
+    if view_mode == "Languages":
+        df_work = explode_languages(df_work)
     
     # 1. Determine Join Key
     def get_key(row):
@@ -719,38 +809,8 @@ def calculate_stats(df, active_splits, view_mode, metric, score_mode):
         
         df_work['Join_Key'] = df_work.apply(get_agg_key, axis=1)
 
-    # 3. Check Participation using Round Score Columns
-    if 'Michael Round Score' in df_work.columns:
-        m_played = df_work['Michael Round Score'].notna()
-    else:
-        m_played = df_work['Michael Geography Score'].notna() 
-
-    if 'Sarah Round Score' in df_work.columns:
-        s_played = df_work['Sarah Round Score'].notna()
-    else:
-        s_played = df_work['Sarah Geography Score'].notna()
-
-    # 4. Filter Data based on Metric
-    if metric == "Comparison":
-        df_work = df_work[m_played & s_played]
-        m_played = m_played[df_work.index]
-        s_played = s_played[df_work.index]
-    elif metric == "Michael": 
-        df_work = df_work[m_played]
-        m_played = m_played[df_work.index]
-        s_played = s_played[df_work.index]
-    elif metric == "Sarah": 
-        df_work = df_work[s_played]
-        m_played = m_played[df_work.index]
-        s_played = s_played[df_work.index]
-
-    # 5. Calculate Scores
+    # 3. Calculate Scores
     max_p = 10000 if score_mode == "Total Score" else 5000
-    
-    df_work['Michael Selected'] = 0
-    df_work['Sarah Selected'] = 0
-    df_work['Michael Win'] = 0
-    df_work['Sarah Win'] = 0
 
     if score_mode == "Total Score":
         df_work['Michael Selected'] = df_work["Michael Geography Score"].fillna(0) + df_work["Michael Time Score"].fillna(0)
@@ -762,28 +822,18 @@ def calculate_stats(df, active_splits, view_mode, metric, score_mode):
         df_work['Michael Selected'] = df_work["Michael Time Score"].fillna(0)
         df_work['Sarah Selected'] = df_work["Sarah Time Score"].fillna(0)
 
-    # Zero out scores if they didn't "play"
-    df_work.loc[~m_played, 'Michael Selected'] = 0
-    df_work.loc[~s_played, 'Sarah Selected'] = 0
-
     # Win Logic
-    df_work['Michael Win'] = ((df_work['Michael Selected'] > df_work['Sarah Selected']) & m_played & s_played).astype(int)
-    df_work['Sarah Win'] = ((df_work['Sarah Selected'] > df_work['Michael Selected']) & m_played & s_played).astype(int)
+    df_work['Michael Win'] = (df_work['Michael Selected'] > df_work['Sarah Selected']).astype(int)
+    df_work['Sarah Win'] = (df_work['Sarah Selected'] > df_work['Michael Selected']).astype(int)
+    df_work['Games'] = 1
 
-    # 6. Row-Level Exclusivity
-    df_work['Row_Michael_Only'] = (m_played & ~s_played).astype(int)
-    df_work['Row_Sarah_Only'] = (s_played & ~m_played).astype(int)
-    df_work['Row_Shared'] = (m_played & s_played).astype(int)
-
-    # 7. Aggregate
+    # 4. Aggregate
     agg_cols = {
-        'Row_Shared': 'sum', 
+        'Games': 'sum',
         'Michael Selected': 'sum', 
         'Sarah Selected': 'sum',
         'Michael Win': 'sum',
         'Sarah Win': 'sum',
-        'Row_Michael_Only': 'sum',
-        'Row_Sarah_Only': 'sum',
         'Country': 'first',
         'Continent': 'first',
         'UN_Region': 'first',
@@ -792,9 +842,7 @@ def calculate_stats(df, active_splits, view_mode, metric, score_mode):
     }
     
     grouped = df_work.groupby('Join_Key').agg(agg_cols).rename(columns={
-        "Row_Shared": "Shared_Count",
-        "Row_Michael_Only": "Michael_Only_Count",
-        "Row_Sarah_Only": "Sarah_Only_Count",
+        "Games": "Count",
         "Country": "Country_Name",
         "Continent": "Continent_Name",
         "UN_Region": "Region_Name",
@@ -802,15 +850,8 @@ def calculate_stats(df, active_splits, view_mode, metric, score_mode):
         "Language": "Language_Name"
     }).reset_index()
 
-    # 8. Post-Aggregation Calcs
-    grouped['Total_Active'] = grouped['Shared_Count'] + grouped['Michael_Only_Count'] + grouped['Sarah_Only_Count']
-    
-    if metric == "Count":
-        grouped['Count'] = grouped['Shared_Count']
-    else:
-        grouped['Count'] = grouped['Total_Active'] 
-
-    grouped['Total Possible'] = grouped['Total_Active'] * max_p
+    # 5. Post-Aggregation Calcs
+    grouped['Total Possible'] = grouped['Count'] * max_p
     grouped['Michael Accuracy'] = grouped['Michael Selected'] / grouped['Total Possible']
     grouped['Sarah Accuracy'] = grouped['Sarah Selected'] / grouped['Total Possible']
     grouped['Combined'] = grouped['Michael Selected'] + grouped['Sarah Selected']
@@ -1039,6 +1080,20 @@ with st.sidebar:
          ("Continents", "Continents"), ("Languages", "Languages")],
         'loc_vm')
 
+    language_group = 'Languages'
+    tree = TREES[language_group]
+    leaf_col = LEAF_COLS[language_group]
+    # The groups opened in the tree above the map
+    open_nodes = tree.close(st.session_state.get(f'loc_open_{language_group}',
+                                                 DEFAULT_OPEN[language_group]))
+    # Set by the chips above the map: one node whose every place is shown
+    picked_language = "All"
+    if view_mode == "Languages":
+        picked_language = st.session_state.get('loc_language_pick', 'All')
+        # A pick hidden inside a group that was closed again is dropped
+        if picked_language not in tree.parent or not open_nodes.issuperset(tree.ancestors(picked_language)):
+            picked_language = "All"
+
     st.markdown(_HR, unsafe_allow_html=True)
     sel_splits = st.multiselect("Split Countries:", sorted(split_options.keys()), default=[],
                                  key="loc_split_countries")
@@ -1069,7 +1124,7 @@ with st.sidebar:
     
     # Filter TBD Languages for Display
     if view_mode == "Languages":
-        tbd_mask = filtered_data['Language'] == "Other"
+        tbd_mask = filtered_data['Lang_Leaves'] == "Other"
         if tbd_mask.any():
             tbd_df = filtered_data[tbd_mask]
             for _, r in tbd_df[['Country', 'Subdivision']].drop_duplicates().iterrows():
@@ -1080,37 +1135,180 @@ with st.sidebar:
             
             filtered_data = filtered_data[~tbd_mask]
 
+        # Each round's languages as shown at the opened depth
+        shown = {x: tree.categories(x, open_nodes) for x in filtered_data[leaf_col].unique()}
+        filtered_data = filtered_data.assign(Language=filtered_data[leaf_col].map(shown))
+
     active_splits_frozen = frozenset(active_splits)
 
     # Main Calculation
     stats = calculate_stats(filtered_data, active_splits_frozen, view_mode, map_metric, score_mode)
 
     st.markdown(_HR, unsafe_allow_html=True)
-    # The slider's bound must not depend on map_metric/active_splits/view_mode:
-    # Streamlit silently drops a keyed slider's stored value whenever its
-    # min/max bounds change on a rerun, even when that value still fits the
-    # new range (this is what caused Min Games to keep resetting to 0 when
-    # switching metrics). Continent-level row counts in the current date range
-    # are the largest grouping this page ever shows, so they make a bound
-    # that's both stable across those settings and comfortably covers them.
-    if 'Continent' in filtered_data.columns and not filtered_data.empty:
-        slider_max = max(int(filtered_data.groupby('Continent').size().max()), 1)
+    # The slider tops out just above the second-largest group, so the largest
+    # one is always left to show. Streamlit forgets a slider's value when its
+    # bounds change, so the choice is remembered separately and restored.
+    counts = sorted(stats['Count'].unique(), reverse=True)
+    if len(counts) > 1:
+        slider_max = int(counts[1]) + 1
     else:
-        slider_max = 1
-    min_count = st.slider("Min Games:", 0, slider_max, key="loc_min_games")
+        slider_max = int(counts[0]) if counts else 1
 
-    stats = stats[stats['Total_Active'] >= min_count]
-    stats = stats[stats['Total_Active'] > 0]
+    st.session_state.setdefault('loc_min_games_choice', 0)
+    st.session_state['loc_min_games'] = min(st.session_state['loc_min_games_choice'], slider_max)
+    min_count = st.slider(
+        "Min Games:", 0, slider_max, key="loc_min_games",
+        on_change=lambda: st.session_state.__setitem__(
+            'loc_min_games_choice', st.session_state['loc_min_games']))
+
+    stats = stats[stats['Count'] >= min_count]
 
 st.markdown("## Locations")
 
 if tbd_display_list:
     st.info(f"**TBD Languages:** The following locations are excluded from the map/stats because their language is not yet categorized: {', '.join(sorted(list(set(tbd_display_list))))}")
 
+# --- Language tree ---
+# Drawn before the empty check so there is always a way to switch back.
+# The tree shows every node with rounds, at the depth the user has opened, as
+# an outline with branch lines. ▸ opens a group, ▾ closes it again, and a name
+# picks that node for the map. Opening a node opens everything above it, so its
+# relatives show at their own level.
+def _set_open(nodes):
+    st.session_state[f'loc_open_{language_group}'] = tuple(tree.close(nodes))
+
+
+def _open(node):
+    _set_open(open_nodes | {node})
+
+
+def _close(node):
+    _set_open({n for n in open_nodes if n != node and node not in tree.ancestors(n)})
+
+
+def _pick(node):
+    current = st.session_state.get('loc_language_pick', 'All')
+    st.session_state['loc_language_pick'] = 'All' if node == current else node
+
+
+def _jump():
+    """Open the tree down to the chosen node, so it shows on its own."""
+    node = st.session_state.get('loc_tree_jump')
+    if node:
+        _set_open(open_nodes | set(tree.ancestors(node)))
+    st.session_state['loc_tree_jump'] = None
+
+
+def _path(node):
+    return " › ".join(reversed(tree.ancestors(node)))
+
+
+if view_mode == "Languages":
+    node_counts = count_nodes(tree, filtered_data[leaf_col])
+    # The map's colours: each shown pill carries its own as a dot, so the tree
+    # is the map's key
+    colours = node_colours(tree, open_nodes, ALL_COUNTS[language_group])
+    st.html("<style>" + "".join(
+        f'.st-key-loc_tree_p{"g" if tree.is_group(n) else "l"}_{tree.order[n]} button::before'
+        f'{{content:"";display:inline-block;flex:none;width:10px;height:10px;'
+        f'border-radius:50%;margin-right:6px;background:{colours[n]};}}'
+        for n in node_counts if n not in open_nodes) + "</style>")
+
+    def _rank(node):
+        return (-node_counts.get(node, 0), tree.order[node])
+
+    def _shown(nodes):
+        keep = set()
+        if picked_language != "All":
+            keep = {picked_language, *tree.ancestors(picked_language)}
+        return sorted((x for x in nodes if node_counts.get(x) or x in keep), key=_rank)
+
+    # Branch line pieces, one per level: │ carries on past, ├ branches off,
+    # └ is the last branch, ─ reaches over to a leaf's name, blank is a gap
+    _PIECES = {'│': 'v', '├': 't', '└': 'l', '─': 'h', ' ': 'b'}
+
+    def _row(node, lines):
+        i = tree.order[node]
+        group = tree.is_group(node)
+        if not group:
+            lines += '─' if lines else ' '
+        with st.container(key=f"loc_tree_row_{i}", horizontal=True, gap=None,
+                          vertical_alignment="center"):
+            if lines:
+                st.html('<div class="ltree">' + ''.join(
+                    f'<span class="{_PIECES[c]}"></span>' for c in lines) + '</div>',
+                        width=22 * len(lines))
+            if group:
+                is_open = node in open_nodes
+                st.button("▾" if is_open else "▸", key=f"loc_tree_x{'o' if is_open else 'c'}_{i}",
+                          type="tertiary",
+                          help=f"Merge {node} back together" if is_open else f"Split {node} up",
+                          on_click=_close if is_open else _open, args=(node,))
+            st.button(f"{node} · {node_counts.get(node, 0)}",
+                      key=f"loc_tree_p{'g' if group else 'l'}_{i}",
+                      help=_path(node) or None,
+                      type="primary" if node == picked_language else "secondary",
+                      on_click=_pick, args=(node,))
+
+    def _subtree(node, lines=''):
+        _row(node, lines)
+        if node in open_nodes:
+            # Below this node its own branch line carries on only if it has later siblings
+            carry = lines[:-1] + ('│' if lines.endswith('├') else ' ') if lines else ''
+            kids = _shown(tree.children[node])
+            for k, kid in enumerate(kids):
+                _subtree(kid, carry + ('└' if k == len(kids) - 1 else '├'))
+
+    def _height(node):
+        if node not in open_nodes:
+            return 1
+        return 1 + sum(_height(k) for k in _shown(tree.children[node]))
+
+    with st.container(key="loc_group_bar", horizontal=True, vertical_alignment="center"):
+        st.button("Default", key="loc_tree_default", on_click=_set_open,
+                  args=(DEFAULT_OPEN[language_group],),
+                  help=f"Open each group with at least two branches of {DEFAULT_SPLIT_MIN}+ rounds")
+        st.button("Top groups only", key="loc_tree_none", on_click=_set_open, args=(set(),),
+                  help="Merge everything back into its writing system")
+        st.button("Every language",
+                  key="loc_tree_all", help="Open every group",
+                  on_click=_set_open, args=({n for n in tree.parent if tree.is_group(n)},))
+        st.selectbox("Jump to", options=[n for n in tree.parent if node_counts.get(n)],
+                     index=None, key="loc_tree_jump", on_change=_jump,
+                     placeholder="Jump to…", label_visibility="collapsed", width=230,
+                     format_func=lambda n: f"{n}  ({_path(n)})" if tree.ancestors(n) else n)
+        if picked_language != "All":
+            st.button("Show all", key="loc_tree_all_pick", type="secondary",
+                      on_click=_pick, args=(picked_language,))
+
+    # Each family's tree goes whole into one column, the columns kept about even
+    roots = _shown(tree.roots)
+    heights = [_height(r) for r in roots]
+    n_cols = min(4, len(roots)) or 1
+    columns = [[] for _ in range(n_cols)]
+    col, filled, left = 0, 0, sum(heights)
+    for root, h in zip(roots, heights):
+        # Move on once this column holds its share of what is left
+        if columns[col] and col < n_cols - 1 and filled + h > (left + filled) / (n_cols - col):
+            col, filled = col + 1, 0
+        columns[col].append(root)
+        filled += h
+        left -= h
+    with st.container(key="loc_tree"):
+        for col, col_roots in zip(st.columns(n_cols, gap="small"), columns):
+            with col:
+                for root in col_roots:
+                    with st.container(key=f"loc_tree_fam_{tree.order[root]}", gap=None):
+                        _subtree(root)
+
+if stats.empty:
+    st.info("No rounds that you both played match these settings.")
+    st.stop()
+
 # --- Map Generation ---
 
 if not filtered_data.empty:
-    map_data = filtered_data.copy()
+    map_data = explode_languages(filtered_data) if view_mode == "Languages" else filtered_data.copy()
     map_data['Join_Key'] = map_data['ISO3'] 
     
     if active_splits:
@@ -1134,25 +1332,6 @@ if not filtered_data.empty:
                 if mask_split.any():
                     map_data.loc[mask_split, 'Join_Key'] = map_data.loc[mask_split, 'ISO3'] + "___" + map_data.loc[mask_split, attr_col].astype(str)
 
-    if 'Michael Round Score' in map_data.columns:
-        m_played = map_data['Michael Round Score'].notna()
-    else:
-        m_played = map_data['Michael Geography Score'].notna() 
-
-    if 'Sarah Round Score' in map_data.columns:
-        s_played = map_data['Sarah Round Score'].notna()
-    else:
-        s_played = map_data['Sarah Geography Score'].notna()
-
-    if map_metric == "Michael":
-        map_data = map_data[m_played]
-    elif map_metric == "Sarah":
-        map_data = map_data[s_played]
-    elif map_metric == "Comparison":
-        map_data = map_data[m_played & s_played]
-    elif map_metric == "Count":
-        map_data = map_data[m_played | s_played]
-
 active_keys = set(stats['Join_Key'].unique())
 active_iso_tuple = tuple(map_data[map_data['Join_Key'].isin(active_keys)]['ISO3'].unique()) if not stats.empty else ()
 
@@ -1164,7 +1343,7 @@ if active_splits:
         # A played round with no recorded Subdivision is the country's own
         # main/mainland part (e.g. a Denmark round that isn't Greenland or the
         # Faroe Islands) — allow the map's own ISO3-named mainland shape
-        # (see NOR_REGION_MAP/FIN_REGION_MAP/the Denmark rename in Build_Map.py)
+        # (see FIN_REGION_MAP/the Denmark rename in Build_Map.py)
         # through the split-country filter below so it isn't dropped for lack
         # of a matching subdivision name.
         if iso_rows['Subdivision'].isna().any():
@@ -1173,46 +1352,297 @@ if active_splits:
 
 active_subdivs_tuple = tuple(active_subdivs.items())
 
-map_geojson = generate_dynamic_map_layer(base_gdf, iso_gdf, active_iso_tuple, active_splits_frozen, active_subdivs_tuple, view_mode)
+# --- Language map ---
+# Places that use the same languages, at the depth opened in the
+# tree, are merged into one area with no borders inside it and named on the map.
+# A mixed place, like bilingual Bern, belongs to an area of its own: "German &
+# French". So every round falls in exactly one area, which is filled by the
+# sidebar's measure like the other views and outlined in its language colour
+# (a blend for a mixed area). Picking a node in the tree keeps only the areas
+# that use it; places where it has no rounds yet are outlined only.
+@st.cache_data
+def country_short_names(isos):
+    short = cc.convert(names=list(isos), to='name_short', not_found=None)
+    return dict(zip(isos, [short] if isinstance(short, str) else short))
 
-fig = go.Figure()
 
-if map_geojson and not stats.empty:
-    max_val = stats['Count'].max() if map_metric != "Comparison" else 0.6
-    if max_val == 0: max_val = 1
-    
+WORD = "language"
+
+
+def mix(hexes):
+    """The average of some colours, a little softened so a mixed area reads as
+    a blend rather than as another language."""
+    rgb = [[int(h[i:i + 2], 16) for i in (1, 3, 5)] for h in hexes]
+    avg = [sum(c[i] for c in rgb) / len(rgb) for i in range(3)]
+    if len(hexes) > 1:
+        grey = sum(avg) / 3
+        avg = [c + (grey - c) * 0.15 for c in avg]
+    return "#%02x%02x%02x" % tuple(round(c) for c in avg)
+
+
+def area_name(cats):
+    if len(cats) == 1:
+        return cats[0]
+    return " & ".join(cats) if len(cats) == 2 else ", ".join(cats[:-1]) + " & " + cats[-1]
+
+
+def list_places(names, limit=10):
+    if len(names) <= limit:
+        return ", ".join(names)
+    return ", ".join(names[:limit]) + f" and {len(names) - limit} more"
+
+
+MAX_POINTS = 10000 if score_mode == "Total Score" else 5000
+
+
+def selected_scores(df):
+    """Each round's points for Michael and Sarah, in the sidebar's score mode."""
+    parts = {"Total Score": ["Geography", "Time"], "Geography Score": ["Geography"]}.get(score_mode, ["Time"])
+    return tuple(sum(df[f"{who} {p} Score"].fillna(0) for p in parts) for who in ("Michael", "Sarah"))
+
+
+def draw_language_map(fig):
+    """Adds the language map to `fig`."""
+    places, regional, aliases = place_shapes(base_gdf, iso_gdf, language_group)
+
+    def place_of(iso, sub):
+        sub = (SPLIT_CONFIG.get(iso, {}).get('map', {}).get(sub, sub)
+               if isinstance(sub, str) and sub.strip() else None)
+        if iso in regional:
+            pid = f"{iso}|{sub or iso}"      # some mainlands are named after their ISO3
+        elif sub and (iso, sub) in aliases:
+            pid = aliases[(iso, sub)]
+        else:
+            pid = f"{iso}|"
+        return pid if pid in places else None
+
+    # Games and each player's points, per place
+    m, s_ = selected_scores(filtered_data)
+    per = (filtered_data[['ISO3', 'Subdivision']].assign(_m=m, _s=s_)
+           .groupby(['ISO3', 'Subdivision'], dropna=False)
+           .agg(n=('_m', 'size'), m=('_m', 'sum'), s=('_s', 'sum')))
+    place_rounds, place_points = {}, {}
+    for (iso, sub), row in per.iterrows():
+        pid = place_of(iso, sub)
+        if pid:
+            place_rounds[pid] = place_rounds.get(pid, 0) + int(row['n'])
+            pm, ps = place_points.get(pid, (0, 0))
+            place_points[pid] = (pm + row['m'], ps + row['s'])
+    played_isos = set(filtered_data['ISO3'].dropna())
+
+    picked = picked_language != "All"
+    wanted = tree.leaves(picked_language) if picked else None
+
+    # Each place drawn goes into the area for its set of categories
+    area_places, area_info = {}, {}
+    for pid, (iso, region, leaves_text, _) in places.items():
+        leaves = leaves_text.split(LANG_SEP)
+        if leaves == ["Other"]:
+            continue
+        shown = bool(place_rounds.get(pid)) or (iso in regional and iso in played_isos)
+        if picked:
+            if wanted.isdisjoint(leaves):
+                continue
+        elif not shown:
+            continue
+        cats = [tree.shown_as(l, open_nodes) for l in leaves]
+        key = (frozenset(cats), shown)
+        area_places.setdefault(key, []).append(pid)
+        info = area_info.setdefault(key, {"leaves": set(), "games": 0, "m": 0, "s": 0, "main": {}})
+        info["leaves"].update(leaves)
+        info["games"] += place_rounds.get(pid, 0)
+        pm, ps = place_points.get(pid, (0, 0))
+        info["m"] += pm
+        info["s"] += ps
+        # How much each category leads, to name the area's main one first
+        info["main"][cats[0]] = info["main"].get(cats[0], 0) + 1 + place_rounds.get(pid, 0)
+    if not area_places:
+        return
+
+    groups = tuple(sorted(((tuple(sorted(k[0])), k[1]), tuple(sorted(v)))
+                          for k, v in area_places.items()))
+    shapes = merged_areas(places, language_group, groups)
+    names = country_short_names(tuple(sorted({p[0] for p in places.values()})))
+
+    def place_names(pids):
+        """Whole countries by name; a country's regions after its name, or
+        just how many when there are several."""
+        by_country = {}
+        for pid in pids:
+            iso, region = places[pid][0], places[pid][1]
+            by_country.setdefault(names.get(iso) or iso, []).append(
+                region if region and region != iso else None)
+        out = []
+        for country, regions in sorted(by_country.items()):
+            regions = sorted(r for r in regions if r)
+            if not regions:
+                out.append(country)
+            elif len(regions) <= 3:
+                out.append(f"{country} ({', '.join(regions)})")
+            else:
+                out.append(f"{country} ({len(regions)} regions)")
+        return out
+
+    items = []
+    for key, pids in area_places.items():
+        info = area_info[key]
+        cats = sorted(key[0], key=lambda c: (c == 'English', -info["main"].get(c, 0),
+                                             tree.order.get(c, 0)))
+        n = info["games"]
+        possible = n * MAX_POINTS
+        values = {
+            "Count": n,
+            "Comparison": info["m"] / (info["m"] + info["s"]) if info["m"] + info["s"] else 0.5,
+            "Michael": info["m"] / possible if possible else 0,
+            "Sarah": info["s"] / possible if possible else 0,
+        }
+        title = area_name(cats)
+        inner = sorted(info["leaves"] - set(cats), key=lambda l: tree.order.get(l, 0))
+        lines = [f"<b>{title}</b>"]
+        if inner:
+            lines.append(f"{WORD.capitalize()}s: " + ", ".join(inner))
+        lines.append(list_places(place_names(pids)))
+        if not n:
+            lines.append("No rounds yet")
+        elif map_metric == "Count":
+            lines.append(f"Games: {n}")
+        elif map_metric == "Comparison":
+            share = values["Comparison"]
+            lines.append(f"Michael Percent: {share:.1%}<br>Sarah Percent: {1 - share:.1%}<br>"
+                         f"Michael Points: {info['m']:,.0f}<br>Sarah Points: {info['s']:,.0f}")
+        else:
+            got = info["m"] if map_metric == "Michael" else info["s"]
+            lines.append(f"Accuracy: {values[map_metric]:.1%}<br>Score: {got:,.0f}/{possible:,.0f}")
+        items.append({"key": (tuple(sorted(key[0])), key[1]), "games": n,
+                      "z": values.get(map_metric, n),
+                      "border": mix([colours.get(c, NEUTRAL) for c in cats]),
+                      "title": title, "text": "<br>".join(lines), "pids": pids})
+
+    # Filled by the measure picked in the sidebar, like the other views; the
+    # outline keeps each area's language colour. Places without rounds are
+    # outlined only.
+    played = [x for x in items if x["games"]]
+    scale, zmin, zmax, colorbar = metric_style(max([x["games"] for x in played], default=1))
+    for group, filled in ((played, True), ([x for x in items if not x["games"]], False)):
+        if not group:
+            continue
+        ids = [str(i) for i in range(len(group))]
+        common = dict(
+            geojson={"type": "FeatureCollection", "features": [
+                {"type": "Feature", "id": i, "properties": {}, "geometry": shapes[x["key"]][0]}
+                for i, x in zip(ids, group)]},
+            locations=ids, marker_line_color=[x["border"] for x in group], marker_line_width=2,
+            text=[x["text"] for x in group], hovertemplate="%{text}<extra></extra>")
+        if filled:
+            fig.add_trace(go.Choropleth(z=[x["z"] for x in group], colorscale=scale,
+                                        zmin=zmin, zmax=zmax, showscale=True, colorbar=colorbar,
+                                        **common))
+        else:
+            fig.add_trace(go.Choropleth(z=[0] * len(group), showscale=False,
+                                        colorscale=[[0, "#f7f6f1"], [1, "#f7f6f1"]], **common))
+
+    # Microstates are too small to see, so each gets a dot, unless it borders
+    # another place in its area (Liechtenstein inside the German area)
+    dots = []
+    for x in items:
+        for pid in x["pids"]:
+            iso, region = places[pid][0], places[pid][1]
+            spot = MICROSTATES.get(region) or MICROSTATES.get(names.get(iso) or iso)
+            if spot and not any(shapely.dwithin(places[pid][3], places[other][3], 0.05)
+                                for other in x["pids"] if other != pid):
+                dots.append((spot, x))
+    if dots:
+        fig.add_trace(go.Scattergeo(
+            lat=[s[0] for s, _ in dots], lon=[s[1] for s, _ in dots],
+            mode='markers', showlegend=False,
+            marker=dict(size=8, color=[x["z"] if x["games"] else zmin for _, x in dots],
+                        colorscale=scale, cmin=zmin, cmax=zmax,
+                        line=dict(width=2, color=[x["border"] for _, x in dots])),
+            text=[x["text"] for _, x in dots], hovertemplate="%{text}<extra></extra>"))
+
+    # Names on every piece big enough to hold one, biggest first, skipping any
+    # that would run into a name already placed
+    labels = []
+    for x in items:
+        if x["title"]:
+            for lon, lat, area, width in shapes[x["key"]][1]:
+                labels.append((area, width, lon, lat, x))
+    deg = 0.55 / 3.2       # degrees of longitude per point of font size, per letter
+    placed = []
+    lat_l, lon_l, text_l, size_l = [], [], [], []
+    for area, width, lon, lat, x in sorted(labels, key=lambda t: -t[0]):
+        text = x["title"].replace(" & ", " &<br>") if len(x["title"]) > 14 else x["title"]
+        rows = text.split("<br>")
+        letters = max(len(r) for r in rows)
+        # As big as the area suggests, but no wider than the piece itself
+        size = min(17, 9 + 2 * math.log2(area / 2.5), 1.25 * width / (letters * deg))
+        if size < 8:
+            continue
+        half_w = letters * size * deg / 2
+        half_h = len(rows) * size * 0.7 / 3.2
+        if any(abs(lon - p[0]) < half_w + p[2] and abs(lat - p[1]) < half_h + p[3] for p in placed):
+            continue
+        placed.append((lon, lat, half_w, half_h))
+        lat_l.append(lat); lon_l.append(lon); text_l.append(text); size_l.append(size)
+    if text_l:
+        halo = ", ".join(f"{dx}px {dy}px 2px #fff" for dx in (-1, 1) for dy in (-1, 1))
+        fig.add_trace(go.Scattergeo(
+            lat=lat_l, lon=lon_l, mode='text', text=text_l, showlegend=False,
+            textfont=dict(size=size_l, color="#22211e", shadow=halo,
+                          family="Poppins, Arial, sans-serif", weight=600),
+            hoverinfo='skip'))
+
+
+map_geojson = None
+if view_mode != "Languages":
+    map_geojson = generate_dynamic_map_layer(base_gdf, iso_gdf, active_iso_tuple, active_splits_frozen, active_subdivs_tuple, view_mode)
+
+def metric_style(max_count):
+    """The colour scale, its range and its legend for the sidebar's measure."""
     scales = {
-        "Count": ([[0, "#fee6e6"], [1, "#db5049"]], 0, max_val),
+        "Count": ([[0, "#fee6e6"], [1, "#db5049"]], 0, max_count or 1),
         "Comparison": ([[0, "#8a005c"], [0.5, "#f2f2f2"], [1, "#221e8f"]], 0.4, 0.6),
         "Michael": ([[0, "#e6e6ff"], [1, "#221e8f"]], 0.5, 1.0),
         "Sarah": ([[0, "#ffe6f2"], [1, "#8a005c"]], 0.5, 1.0)
     }
     scale, zmin, zmax = scales.get(map_metric, scales["Count"])
+    legend_font = dict(color="#3a3935", family="Poppins, Arial, sans-serif")
+    colorbar = dict(orientation="h", x=0.5, xanchor="center", y=0, yanchor="top",
+                    len=0.45, thickness=14, tickfont=legend_font,
+                    bgcolor="rgba(234,232,220,0.9)")
+    if map_metric == "Comparison":
+        legend_title = "Share of combined points"
+        colorbar.update(tickvals=[0.4, 0.45, 0.5, 0.55, 0.6],
+                        ticktext=["Sarah 60%+", "Sarah 55%", "Even", "Michael 55%", "Michael 60%+"])
+    elif map_metric in ["Michael", "Sarah"]:
+        legend_title = f"{map_metric} accuracy"
+        colorbar.update(tickvals=[0.5, 0.6, 0.7, 0.8, 0.9, 1.0],
+                        ticktext=["50% or less", "60%", "70%", "80%", "90%", "100%"])
+    else:
+        legend_title = "Games played"
+    colorbar["title"] = dict(text=legend_title, side="top", font=legend_font)
+    return scale, zmin, zmax, colorbar
+
+
+fig = go.Figure()
+
+if view_mode == "Languages" and base_gdf is not None:
+    draw_language_map(fig)
+elif map_geojson and not stats.empty:
+    scale, zmin, zmax, colorbar = metric_style(stats['Count'].max())
     z_col = "Michael Share Ratio" if map_metric == "Comparison" else (f"{map_metric} Accuracy" if map_metric in ["Michael", "Sarah"] else "Count")
     
-    stats_shared = stats.copy()
-    stats_exclusive = pd.DataFrame()
-    stats['BorderColor'] = "black"
-    stats['BorderWidth'] = 0.5
-    
-    if map_metric == "Count":
-        mask_excl = stats['Count'] == 0
-        stats_exclusive = stats[mask_excl].copy()
-        stats_shared = stats[~mask_excl].copy()
-        stats_exclusive['BorderColor'] = "#221e8f" 
-    elif map_metric == "Comparison":
+    if map_metric == "Comparison":
         stats['BorderColor'] = np.where(stats[z_col] > 0.5, "#221e8f", np.where(stats[z_col] < 0.5, "#8a005c", "#666666"))
-        stats_shared = stats 
     else:
-        stats_shared = stats 
+        stats['BorderColor'] = "black"
 
-    stats_shared['Score_Str'] = stats_shared.apply(lambda r: f"{int(r['Michael Selected'])}/{int(r['Total Possible'])}" if map_metric=="Michael" else (f"{int(r['Sarah Selected'])}/{int(r['Total Possible'])}" if map_metric=="Sarah" else ""), axis=1)
-    if not stats_exclusive.empty: stats_exclusive['Score_Str'] = ""
+    stats['Score_Str'] = stats.apply(lambda r: f"{int(r['Michael Selected'])}/{int(r['Total Possible'])}" if map_metric=="Michael" else (f"{int(r['Sarah Selected'])}/{int(r['Total Possible'])}" if map_metric=="Sarah" else ""), axis=1)
 
     hover_base = "<b>%{text}</b><br>"
     if map_metric == "Count":
-        hover_t = hover_base + "Count: %{customdata[2]}<br>Michael Only: %{customdata[0]}<br>Sarah Only: %{customdata[1]}<extra></extra>"
-        custom_cols = ['Michael_Only_Count', 'Sarah_Only_Count', 'Count']
+        hover_t = hover_base + "Games: %{customdata[0]}<extra></extra>"
+        custom_cols = ['Count']
     elif map_metric == "Comparison": 
         hover_t = hover_base + "Michael Percent: %{customdata[2]:.1%}<br>Sarah Percent: %{customdata[3]:.1%}<br>Michael Points: %{customdata[0]:,.0f}<br>Sarah Points: %{customdata[1]:,.0f}<extra></extra>"
         custom_cols = ['Michael Selected', 'Sarah Selected', 'Michael Share Ratio', 'Sarah Share Ratio']
@@ -1220,30 +1650,18 @@ if map_geojson and not stats.empty:
         hover_t = hover_base + "Accuracy: %{z:.1%}<br>Score: %{customdata[0]}<extra></extra>"
         custom_cols = ['Score_Str']
 
-    def features_for(keys):
-        keys = set(keys)
-        return {"type": "FeatureCollection",
-                "features": [f for f in map_geojson["features"] if f["properties"]["Dissolve_Key"] in keys]}
-
-    if not stats_shared.empty:
+    by_key = stats.set_index('Join_Key')
+    features = [f for f in map_geojson["features"] if f["properties"]["Dissolve_Key"] in by_key.index]
+    if features:
+        keys = [f["properties"]["Dissolve_Key"] for f in features]
+        rows = by_key.loc[keys]
         fig.add_trace(go.Choropleth(
-            geojson=features_for(stats_shared['Join_Key']), locations=stats_shared['Join_Key'], z=stats_shared[z_col],
-            featureidkey="properties.Dissolve_Key", colorscale=scale, zmin=zmin, zmax=zmax,
-            marker_line_color=stats_shared['BorderColor'], marker_line_width=stats_shared['BorderWidth'],
-            text=stats_shared['Hover_Name'], customdata=stats_shared[custom_cols],
-            hovertemplate=hover_t, showscale=False
-        ))
-
-    if not stats_exclusive.empty and map_metric == "Count":
-        fig.add_trace(go.Choropleth(
-            geojson=features_for(stats_exclusive['Join_Key']), locations=stats_exclusive['Join_Key'],
-            featureidkey="properties.Dissolve_Key", 
-            colorscale=[[0, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0)']], 
-            marker_line_color=stats_exclusive['BorderColor'], marker_line_width=stats_exclusive['BorderWidth'],
-            text=stats_exclusive['Hover_Name'], customdata=stats_exclusive[custom_cols],
-            hovertemplate=hover_t, showscale=False,
-            z=[1]*len(stats_exclusive)
-        ))
+            geojson={"type": "FeatureCollection", "features": features},
+            locations=keys, featureidkey="properties.Dissolve_Key",
+            z=rows[z_col], colorscale=scale, zmin=zmin, zmax=zmax,
+            showscale=True, colorbar=colorbar,
+            marker_line_color=rows['BorderColor'], marker_line_width=0.5,
+            text=rows['Hover_Name'], customdata=rows[custom_cols], hovertemplate=hover_t))
 
     # Fix: Check both Hover_Name (standard) and Join_Key (for split subdivisions with appended parent names)
     ms_mask = stats['Hover_Name'].isin(MICROSTATES) | stats['Join_Key'].isin(MICROSTATES)
@@ -1253,78 +1671,20 @@ if map_geojson and not stats.empty:
             if r['Hover_Name'] in MICROSTATES: return MICROSTATES[r['Hover_Name']]
             if r['Join_Key'] in MICROSTATES: return MICROSTATES[r['Join_Key']]
             return None
-            
+
         coords = ms_df.apply(get_ms_coord, axis=1).tolist()
-        
         ms_custom = ms_df[custom_cols].copy()
-        ms_custom['z_val'] = ms_df[z_col] 
-        
+        ms_custom['z_val'] = ms_df[z_col]
         z_idx = len(custom_cols)
         hover_t_ms = hover_t.replace("%{z", f"%{{customdata[{z_idx}]")
-        
+
         fig.add_trace(go.Scattergeo(
             lat=[x[0] for x in coords], lon=[x[1] for x in coords], mode='markers',
-            marker=dict(size=8, color=ms_df[z_col], colorscale=scale, cmin=zmin, cmax=zmax, 
+            marker=dict(size=8, color=ms_df[z_col], colorscale=scale, cmin=zmin, cmax=zmax,
                         line=dict(width=1, color=ms_df['BorderColor'])),
-            text=ms_df['Hover_Name'], customdata=ms_custom, hovertemplate=hover_t_ms
+            text=ms_df['Hover_Name'], customdata=ms_custom, hovertemplate=hover_t_ms,
+            showlegend=False
         ))
-
-    if view_mode == "Languages" and map_geojson and not stats.empty:
-        key_to_lang = dict(zip(stats['Join_Key'], stats['Language_Name']))
-        MIN_AREA_DEG2 = 0.05 
-        BUFFER_DEG = 0.5
-
-        emoji_lats, emoji_lons, emoji_texts = [], [], []
-        polys_by_lang = {}
-
-        for feature in map_geojson.get('features', []):
-            dissolve_key = feature['properties'].get('Dissolve_Key', '')
-            lang = key_to_lang.get(dissolve_key)
-            emoji = LANGUAGE_EMOJIS.get(lang) if lang else None
-            if not emoji: continue
-
-            geom = shp_shape(feature['geometry'])
-            polys = list(geom.geoms) if geom.geom_type == 'MultiPolygon' else ([geom] if geom.geom_type == 'Polygon' else [])
-
-            for poly in polys:
-                if poly.area >= MIN_AREA_DEG2:
-                    if lang not in polys_by_lang:
-                        polys_by_lang[lang] = {'emoji': emoji, 'polygons': []}
-                    polys_by_lang[lang]['polygons'].append(poly)
-
-        for lang, data_dict in polys_by_lang.items():
-            emoji = data_dict['emoji']
-            original_polys = data_dict['polygons']
-            
-            buffers = [p.buffer(BUFFER_DEG) for p in original_polys]
-            merged_buffers = unary_union(buffers)
-            clusters = list(merged_buffers.geoms) if merged_buffers.geom_type == 'MultiPolygon' else [merged_buffers]
-            
-            for cluster in clusters:
-                cluster_polys = [p for p in original_polys if p.intersects(cluster)]
-                if not cluster_polys: continue
-                    
-                largest_poly = max(cluster_polys, key=lambda p: p.area)
-                pt = largest_poly.representative_point()
-                
-                emoji_lons.append(pt.x)
-                emoji_lats.append(pt.y)
-                emoji_texts.append(emoji)
-
-        if emoji_lats:
-            fig.add_trace(go.Scattergeo(
-                lat=emoji_lats,
-                lon=emoji_lons,
-                mode='text',
-                text=emoji_texts,
-                textfont=dict(
-                    size=11,
-                    color='rgba(0,0,0,0.7)',
-                    family='"Noto Color Emoji", "Apple Color Emoji", "Twemoji Mozilla", sans-serif'
-                ),
-                hoverinfo='skip',
-                showlegend=False,
-            ))
 
 fig.update_layout(
     geo=dict(showframe=False, showcoastlines=False, projection_type="robinson", 
@@ -1332,7 +1692,7 @@ fig.update_layout(
              resolution=50, showcountries=False),
     paper_bgcolor='rgba(0,0,0,0)',
     plot_bgcolor='rgba(0,0,0,0)',
-    margin=dict(t=0, b=0, l=0, r=0), 
+    margin=dict(t=0, b=80, l=0, r=0), 
     height=850
 )
 st.plotly_chart(fig, use_container_width=True)
@@ -1426,7 +1786,10 @@ if map_metric == "Count" and view_mode in ("UN Regions", "Continents") and not f
 
 # --- Table ---
 st.divider()
-st.subheader(f"Statistics by {view_mode}")
+st.subheader(f"Statistics by {'Language' if view_mode == 'Languages' else view_mode}")
+if view_mode == "Languages":
+    st.caption("A round in a place with more than one entry counts in full for each, "
+               "so the games column adds up to more than the rounds played.")
 
 if not stats.empty:
     disp = stats.sort_values("Count", ascending=False).copy()
@@ -1463,7 +1826,8 @@ if not stats.empty:
         disp['_coverage_y'] = disp['Join_Key'].map(total_counts).fillna(0).astype(int)
 
         missing_regions = [r for r in total_counts.keys() if r not in set(disp['Join_Key'])]
-        if missing_regions:
+        # A Min Games filter hides groups; they must not come back as zeros
+        if missing_regions and min_count == 0:
             missing_rows = pd.DataFrame({
                 'Join_Key': missing_regions,
                 'Hover_Name': missing_regions,
@@ -1491,12 +1855,19 @@ if not stats.empty:
         if base_gdf is not None and 'ISO3' in base_gdf.columns and 'NAME' in base_gdf.columns:
             for iso, names in base_gdf.groupby('ISO3')['NAME'].apply(lambda s: set(s.unique())).items():
                 if len(names) > 1:
-                    sub_name_sets[iso] = set(names)
+                    # A shape named after its own ISO3 is the mainland placeholder
+                    sub_name_sets[iso] = set(names) - {iso}
 
         for parent, territory_isos in EXTRA_TERRITORIES_NOT_IN_MAP.items():
             tnames = cc.convert(names=territory_isos, to='name_short', not_found=None)
             if isinstance(tnames, str): tnames = [tnames]
             sub_name_sets.setdefault(parent, set()).update(tnames)
+
+        # UK territories are counted by their map names, so a recorded round
+        # matches its entry instead of being counted twice
+        if base_gdf is not None:
+            uk_dep = base_gdf['ISO3'].map(TERRITORY_PARENT_MAP) == 'GBR'
+            sub_name_sets.setdefault('GBR', set()).update(base_gdf.loc[uk_dep, 'NAME'])
 
         # SPLIT_CONFIG's per-country 'map' dict is the same alias table used elsewhere
         # in this file to normalize raw recorded names (e.g. "Washington DC") to the
@@ -1587,6 +1958,11 @@ if not stats.empty:
         def_sort_col = "Rank"
         def_sort_idx = 1 
         
+    if view_mode == "Languages":
+        # Where each row sits in its family tree
+        disp['Group'] = disp['Language_Name'].map(lambda n: _path(n) or "—")
+        cols.insert(cols.index('Hover_Name') + 1, 'Group')
+
     final_df = disp[cols].rename(columns={'Hover_Name': 'Location'})
     
     render_table(final_df, disp, coverage_col_name, def_sort_col, def_sort_idx)

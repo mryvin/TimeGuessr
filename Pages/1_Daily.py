@@ -589,6 +589,9 @@ def get_flag_url(country_name):
 def get_flag_emoji(country_name):
     return f'<img src="{get_flag_url(country_name)}" width="20" style="vertical-align:middle;"/>'
 
+UK_TERRITORY_ISOS = set(
+    'JEY GGY IMN GIB AIA BMU CYM FLK IOT MSR PCN SGS SHN TCA VGB'.split())
+
 @st.cache_data
 def load_map_subdivisions(mtime):
     import pycountry
@@ -617,7 +620,7 @@ def load_map_subdivisions(mtime):
             continue
         # Some countries carry a pseudo-subdivision standing in for "the rest
         # of the mainland, no specific subdivision tracked" — named either
-        # after the country's own ISO3 code (Norway's "NOR", Finland's "FIN")
+        # after the country's own ISO3 code (Finland's "FIN")
         # or spelled out in full. That's exactly what leaving the Subdivision
         # dropdown blank already means, so it's dropped from the option list
         # here rather than offered as a selectable subdivision in its own
@@ -629,6 +632,17 @@ def load_map_subdivisions(mtime):
         real_names = {n for n in names if n != iso and n.lower() != iso3_country_name[iso]}
         if real_names:
             result[iso] = sorted(real_names)
+
+    # UK crown dependencies and overseas territories have their own ISO3 codes
+    # in the map, but count as UK subdivisions alongside the four nations.
+    # COUNTRY holds the short name (NAME is e.g. "Gibraltar (UK)").
+    uk_territories = {
+        str(f['properties'].get('COUNTRY', '')).strip()
+        for f in gj.get('features', [])
+        if f.get('properties', {}).get('ISO3') in UK_TERRITORY_ISOS
+    } - {''}
+    if 'GBR' in result:
+        result['GBR'] = sorted(set(result['GBR']) | uk_territories)
     return result
 
 def country_to_iso3(country_name):
