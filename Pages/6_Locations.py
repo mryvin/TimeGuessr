@@ -1421,7 +1421,11 @@ def language_map():
     def fill_of(x):
         return scale_colour(x["z"], scale, zmin, zmax) if x["games"] else hex_rgba("#f7f6f1")
 
-    features = [map_feature(shapes[x["key"]][0], fill_of(x), hex_rgba("#55534e"), 0.5, x["text"], x["bands"])
+    # Places without rounds are a pale fill with no outline
+    def line_of(x):
+        return (hex_rgba("#55534e"), 0.5, x["bands"]) if x["games"] else (hex_rgba("#000000", 0), 0, [])
+
+    features = [map_feature(shapes[x["key"]][0], fill_of(x), *line_of(x)[:2], x["text"], line_of(x)[2])
                 for x in items]
     for feature, x in zip(features, items):
         feature["properties"].update(langs=x["langs"], within=x["within"])
@@ -1435,7 +1439,7 @@ def language_map():
             spot = MICROSTATES.get(region) or MICROSTATES.get(names.get(iso) or iso)
             if spot and not any(shapely.dwithin(places[pid][3], places[other][3], 0.05)
                                 for other in x["pids"] if other != pid):
-                dots.append(map_dot(spot, fill_of(x), hex_rgba("#55534e"), 0.5, x["text"], x["bands"]))
+                dots.append(map_dot(spot, fill_of(x), *line_of(x)[:2], x["text"], line_of(x)[2]))
                 dots[-1].update(langs=x["langs"], within=x["within"])
 
     # Names on every piece big enough to hold one, biggest first, skipping any
@@ -1473,7 +1477,7 @@ if view_mode != "Languages":
 def metric_style(max_count):
     """The colour scale, its range and its legend for the sidebar's measure."""
     scales = {
-        "Count": ([[0, "#fee6e6"], [1, "#db5049"]], 0, max_count or 1),
+        "Count": ([[0, "#fde8e4"], [0.55, "#ee8a7b"], [1, "#b8352f"]], 0, max_count or 1),
         "Comparison": ([[0, "#8a005c"], [0.5, "#f2f2f2"], [1, "#221e8f"]], 0.4, 0.6),
         "Michael": ([[0, "#e6e6ff"], [1, "#221e8f"]], 0.5, 1.0),
         "Sarah": ([[0, "#ffe6f2"], [1, "#8a005c"]], 0.5, 1.0)
@@ -1490,9 +1494,24 @@ def metric_style(max_count):
         labels = ["50% or less", "60%", "70%", "80%", "90%", "100%"]
     else:
         legend_title = "Games played"
-        ticks = sorted({round(zmax * i / 4) for i in range(5)})
+        # Round numbers, kept apart on the square-root scale, then the most played
+        ticks = [0]
+        for t in [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000]:
+            if t < zmax and scale_position(t, zmin, zmax) - scale_position(ticks[-1], zmin, zmax) > 0.12:
+                ticks.append(t)
+        if scale_position(zmax, zmin, zmax) - scale_position(ticks[-1], zmin, zmax) < 0.1:
+            ticks.pop()
+        ticks.append(zmax)
         labels = [f"{t:,}" for t in ticks]
     return scale, zmin, zmax, (legend_title, ticks, labels)
+
+
+def scale_position(z, zmin, zmax):
+    """Where `z` falls along the colour scale, from 0 to 1. Games played run on
+    a square-root scale: a few places have most of the rounds, and a straight
+    scale would leave every other place the same pale colour."""
+    t = min(max((z - zmin) / ((zmax - zmin) or 1), 0), 1)
+    return math.sqrt(t) if map_metric == "Count" else t
 
 
 def hex_rgba(colour, alpha=255):
@@ -1504,7 +1523,7 @@ def hex_rgba(colour, alpha=255):
 
 def scale_colour(z, scale, zmin, zmax):
     """The colour of `z` on a [[position, hex], ...] scale, clamped to its ends."""
-    t = min(max((z - zmin) / ((zmax - zmin) or 1), 0), 1)
+    t = scale_position(z, zmin, zmax)
     for (p0, c0), (p1, c1) in zip(scale, scale[1:]):
         if t <= p1:
             f = (t - p0) / (p1 - p0)
@@ -1512,9 +1531,12 @@ def scale_colour(z, scale, zmin, zmax):
     return hex_rgba(scale[-1][1])
 
 
-def map_feature(geometry, fill, line, width, tip, bands=()):
+def map_feature(geometry, fill, line, width, tip, bands=(), band_width=None):
+    """A place on the map. `bands` are the colours of the border drawn just
+    inside its edge, `band_width` that border's width in pixels."""
     return {"type": "Feature", "geometry": geometry,
-            "properties": {"fill": fill, "line": line, "width": width, "tip": tip, "bands": list(bands)}}
+            "properties": {"fill": fill, "line": line, "width": width, "tip": tip, "bands": list(bands),
+                           "bandWidth": band_width}}
 
 
 def map_dot(spot, fill, line, width, tip, bands=()):
@@ -1528,10 +1550,12 @@ MAP_CSS = """
 .d3map { position: relative; font-family: Poppins, Arial, sans-serif; }
 .d3map svg { display: block; cursor: grab; touch-action: none; }
 .d3map svg:active { cursor: grabbing; }
-.sphere path { fill: #fff; }
-.land path { fill: #eeeeee; }
+.sphere path { fill: #e7eef0; stroke: #c9d3d6; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.graticule path { fill: none; stroke: #fff; stroke-opacity: .7; stroke-width: .6; vector-effect: non-scaling-stroke; }
+.land path { fill: #e2e0d6; }
 .areas path { vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.areas path:hover { filter: brightness(1.12); }
+.areas path.hot { stroke: #22211e; stroke-width: 1.6px; }
+.dots circle.hot { stroke: #22211e; stroke-width: 2px; }
 .bands, .names { pointer-events: none; }
 .bands use { fill: none; stroke-linejoin: round; }
 .names text { fill: #22211e; stroke: #fff; paint-order: stroke; font-weight: 600; text-anchor: middle; }
@@ -1557,15 +1581,17 @@ def legend_html(scale, zmin, zmax, legend):
     title, ticks, labels = legend
     stops = ", ".join(f"{c} {p:.0%}" for p, c in scale)
     marks = "".join(
-        f'<span style="position:absolute;left:{(t - zmin) / ((zmax - zmin) or 1):.1%};'
-        f'transform:translateX(-50%);white-space:nowrap">{label}</span>'
+        f'<span style="position:absolute;left:{scale_position(t, zmin, zmax):.1%};top:0;'
+        f'transform:translateX(-50%);white-space:nowrap;padding-top:6px">'
+        f'<span style="position:absolute;left:50%;top:0;height:5px;border-left:1px solid #8f8d85"></span>'
+        f'{label}</span>'
         for t, label in zip(ticks, labels))
-    return (f'<div style="width:50%;min-width:320px;margin:0 auto;padding:8px 40px;'
-            f'background:rgba(234,232,220,0.9);color:#3a3935;font-size:12px;'
-            f'font-family:Poppins,Arial,sans-serif">'
-            f'<div style="text-align:center">{title}</div>'
-            f'<div style="height:14px;background:linear-gradient(to right, {stops})"></div>'
-            f'<div style="position:relative;height:18px">{marks}</div></div>')
+    return (f'<div style="width:46%;min-width:320px;margin:6px auto 0;padding:8px 36px 4px;'
+            f'border-radius:12px;background:rgba(234,232,220,0.94);color:#3a3935;font-size:11px;'
+            f'font-family:Poppins,Arial,sans-serif;box-shadow:0 1px 2px rgba(0,0,0,.08)">'
+            f'<div style="text-align:center;font-size:12px;font-weight:600;margin-bottom:4px">{title}</div>'
+            f'<div style="height:10px;border-radius:5px;background:linear-gradient(to right, {stops})"></div>'
+            f'<div style="position:relative;height:22px">{marks}</div></div>')
 
 
 features, dots, label_rows = [], [], []
@@ -1578,10 +1604,9 @@ elif map_geojson and not stats.empty:
     scale, zmin, zmax, _ = metric_style(legend_max)
     z_col = "Michael Share Ratio" if map_metric == "Comparison" else (f"{map_metric} Accuracy" if map_metric in ["Michael", "Sarah"] else "Count")
 
-    def border_of(z):
-        if map_metric != "Comparison":
-            return "#000000"
-        return "#221e8f" if z > 0.5 else ("#8a005c" if z < 0.5 else "#666666")
+    # A dark border just inside each place's edge, like the language map's
+    BORDER_COLOUR, BORDER_WIDTH = "#55534e", 1.6
+    no_line = hex_rgba("#000000", 0)
 
     def tip_of(r):
         lines = [f"<b>{r['Hover_Name']}</b>"]
@@ -1604,14 +1629,14 @@ elif map_geojson and not stats.empty:
             continue
         r = by_key.loc[key]
         features.append(map_feature(f["geometry"], scale_colour(r[z_col], scale, zmin, zmax),
-                                    hex_rgba(border_of(r[z_col])), 0.5, tip_of(r)))
+                                    no_line, 0, tip_of(r), [BORDER_COLOUR], BORDER_WIDTH))
 
     # Check both Hover_Name (standard) and Join_Key (for split subdivisions with appended parent names)
     for _, r in stats.iterrows():
         spot = MICROSTATES.get(r['Hover_Name']) or MICROSTATES.get(r['Join_Key'])
         if spot:
             dots.append(map_dot(spot, scale_colour(r[z_col], scale, zmin, zmax),
-                                hex_rgba(border_of(r[z_col])), 1, tip_of(r)))
+                                hex_rgba(BORDER_COLOUR), 1.5, tip_of(r)))
 
 legend = ""
 if features:

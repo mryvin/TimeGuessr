@@ -6,9 +6,10 @@ import { geoRobinson } from "https://cdn.jsdelivr.net/npm/d3-geo-projection@4/+e
 import { feature } from "https://cdn.jsdelivr.net/npm/topojson-client@3/+esm";
 
 const BASE_WIDTH = 1150;   // the map width the label sizes were chosen for
-const MAX_ZOOM = 40;
+const MAX_ZOOM = 800;     // enough to fill the view with a single town
 const MAX_LABEL = 24;      // names grow with the map up to this many pixels
 
+// The background: all land as one plain shape, so unplayed places have no borders
 let landPromise;
 const loadLand = () => landPromise ??=
   d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/land-50m.json")
@@ -36,7 +37,7 @@ function build(root) {
   const defs = svg.append("defs");
   const world = svg.append("g");
   const layers = {};
-  for (const name of ["sphere", "land", "areas", "bands", "dots", "names"])
+  for (const name of ["sphere", "graticule", "land", "areas", "bands", "dots", "names"])
     layers[name] = world.append("g").attr("class", name);
   const state = { box, svg, defs, world, layers, tip: box.select(".tip"), data: null, width: 0 };
 
@@ -76,7 +77,8 @@ function borders(state, features, path) {
   state.layers.bands.selectAll("g").data(bordered).join("g")
     .attr("clip-path", d => `url(#clip-${d.i})`)
     .selectAll("use")
-    .data(d => d.f.properties.bands.map((colour, n, all) => ({ i: d.i, colour, n, of: all.length })))
+    .data(d => d.f.properties.bands.map((colour, n, all) =>
+      ({ i: d.i, colour, n, of: all.length, w: d.f.properties.bandWidth ?? BORDER })))
     .join("use")
     .attr("href", d => `#shape-${d.i}`)
     .attr("stroke", d => d.colour)
@@ -107,7 +109,7 @@ function followTree(state) {
 function rescale(state, k) {
   const fit = state.width / BASE_WIDTH;
   // Half of each stroke is clipped away, hence twice the width
-  state.layers.bands.selectAll("use").attr("stroke-width", 2 * BORDER);
+  state.layers.bands.selectAll("use").attr("stroke-width", d => 2 * d.w);
   // A dot's border is a ring around it, dashed the same way
   state.layers.dots.selectAll("circle")
     .attr("r", d => (d.of ? 4 + BORDER / 2 : 4) / k)
@@ -133,6 +135,12 @@ function hover(state, selection) {
       const top = Math.max(0, Math.min(y + 14, state.data.height - h));
       tip.style("left", `${Math.max(0, left)}px`).style("top", `${top}px`);
     })
+    .on("pointerenter.hot", function () {
+      d3.select(this).classed("hot", true).raise();
+    })
+    .on("pointerleave.hot", function () {
+      d3.select(this).classed("hot", false);
+    })
     .on("pointerenter", (event, d) => {
       const langs = d.properties?.langs ?? d.langs;
       if (langs) highlight(state, langs);
@@ -155,6 +163,7 @@ async function draw(state) {
   const path = d3.geoPath(projection);
 
   layers.sphere.selectAll("path").data([{ type: "Sphere" }]).join("path").attr("d", path);
+  layers.graticule.selectAll("path").data([d3.geoGraticule10()]).join("path").attr("d", path);
 
   // Countries can be clicked to fill the view
   layers.areas.selectAll("path").data(data.features).join("path")
