@@ -52,6 +52,13 @@ except FileNotFoundError:
 
 score_update()
 
+# --- Player theme: the one place these colours are defined ---
+PLAYER_COLORS = {"Michael": "#221e8f", "Sarah": "#8a005c", "Community": "#6c757d"}
+PLAYER_TINTS = {"Michael": "#dde5eb", "Sarah": "#edd3df", "Community": "#e9ecef"}
+st.markdown("<style>:root {" + "".join(
+    f"--{name.lower()}: {PLAYER_COLORS[name]}; --{name.lower()}-tint: {PLAYER_TINTS[name]};"
+    for name in PLAYER_COLORS) + "}</style>", unsafe_allow_html=True)
+
 # --- Internal Styling ---
 NEWS_STYLES = """
     <style>
@@ -182,10 +189,10 @@ NEWS_STYLES = """
         
         /* Player/community color tags, still used inside the round-by-round
            table below. */
-        .p-michael { color: #221e8f; }
-        .p-sarah { color: #8a005c; }
+        .p-michael { color: var(--michael); }
+        .p-sarah { color: var(--sarah); }
         .p-tie { color: #666; }
-        .p-community { color: #6c757d; }
+        .p-community { color: var(--community); }
 
         /* ROUND-BY-ROUND TABLE (top of each edition): rounds = rows,
            dimensions = columns. The table IS the card — no padding gap and
@@ -252,8 +259,8 @@ NEWS_STYLES = """
         /* Missed flip: hollow "flip that didn't happen" — no cell tint, badge only */
         .rb-tag-missed { background: #fff; color: #c0392b; border: 1px dashed #c0392b; }
         .rt-dir { display: inline-block; font-size: 9px; font-weight: 800; padding: 2px 5px; border-radius: 3px; margin: 5px 0 0 0; letter-spacing: 0.5px; color: #fff; }
-        .rt-dir-m { background: #221e8f; }
-        .rt-dir-s { background: #8a005c; }
+        .rt-dir-m { background: var(--michael); }
+        .rt-dir-s { background: var(--sarah); }
         .rt-dir-t { background: #999; }
         .rt-dir-missed { background: transparent; color: #b0453a; border: 1px dashed #cf9b95; }
         .rt-cell-new .rt-dh-val, .rt-cell-milestone .rt-dh-val, .rt-cell-rare .rt-dh-val { color: #111; }
@@ -444,6 +451,40 @@ SUBMISSION_STYLES = """
             text-align: center;
             margin: 0;
         }
+        div[class*="st-key-hdr_box_"] { min-height: 50px; }
+
+        /* One line per round: column headings, round number, score slots */
+        .row-head { font-size: 12px; font-weight: 600; color: #555; text-align: center; }
+        .round-no { font-weight: 700; text-align: center; white-space: nowrap; }
+        .score-chip { padding: 0 2px; }
+        .field-label { font-size: 14px; color: #31333f !important; margin: 0 0 6px 0; }
+        /* Streamlit pulls markdown up from below, which would leave these
+           sitting lower than the inputs on the same line */
+        div[data-testid="stMarkdownContainer"]:has(> .score-chip, > .round-no) { margin-bottom: 0 !important; }
+
+        /* Tight spacing inside a round's line so the values are not cut off */
+        div[class*="st-key-round_box_"] div[data-testid="stHorizontalBlock"] { gap: 0.4rem; }
+        div[class*="st-key-round_box_"] input { padding-left: 0.4rem; padding-right: 0.4rem; }
+        /* The Michael / Sarah / Community columns wrap rather than get too
+           narrow to hold a line */
+        .st-key-entry_grid > div > div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
+        .st-key-entry_buttons > div > div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] { min-width: min(300px, 100%); }
+
+        /* Score box themes */
+        .sb-michael, .sb-sarah, .sb-community, .sb-neutral, .sb-pending, .sb-good, .sb-bad { border-left: 4px solid currentColor; }
+        .sb-michael { background: var(--michael-tint); color: var(--michael); }
+        .sb-sarah { background: var(--sarah-tint); color: var(--sarah); }
+        .sb-community { background: var(--community-tint); color: var(--community); }
+        .sb-neutral { background: #e9ecef; color: #6c757d; }
+        .sb-pending { background: #bcb0ff; color: var(--michael); }
+        .sb-good { background: #dcefdf; color: #1f8a4c; }
+        .sb-bad { background: #f5d9d8; color: #b03a2e; }
+
+        /* Status line under each section */
+        .entry-status { text-align: center; font-size: 12px; font-weight: 600; margin: 4px 0; }
+        .entry-status.idle { color: #767676; }
+        .entry-status.good { color: #1f8a4c; }
+        .entry-status.bad { color: #b03a2e; }
 
     </style>
 """
@@ -724,8 +765,8 @@ def generate_player_html(player_name, date_rows, players, highlight=False, pct_d
 
     total_text = "???" if pd.isna(total_score) else f"{int(total_score):,}/50,000"
     is_michael = player_name == "Michael"
-    bg = "#dde5eb" if is_michael else "#edd3df"
-    header = "#221e8f" if is_michael else "#8a005c"
+    bg = PLAYER_TINTS["Michael"] if is_michael else PLAYER_TINTS["Sarah"]
+    header = PLAYER_COLORS["Michael"] if is_michael else PLAYER_COLORS["Sarah"]
     border = "border: 3px solid #db5049; box-shadow: 0 0 15px rgba(219,80,73,0.4);" if highlight else ""
 
     # Same percentile stat shown in the (now-removed) Total/Geo/Time
@@ -938,8 +979,8 @@ def render_score_bars(date_rows):
 
     def hbar_group(m_seg, s_seg, c_seg):
         return f"""<div class="hbar-group"><div class="bar-section-title">Round Scores</div>
-            {hbar_row("M", "#221e8f", m_seg)}
-            {hbar_row("S", "#8a005c", s_seg)}
+            {hbar_row("M", PLAYER_COLORS["Michael"], m_seg)}
+            {hbar_row("S", PLAYER_COLORS["Sarah"], s_seg)}
             {hbar_row("C", "#6c757d", c_seg)}
         </div>"""
 
@@ -1078,7 +1119,7 @@ def render_win_headline(stats):
     winner, margin = stats["winner"], stats["margin"]
     if winner == "Tie":
         return '<div class="wm-win-size" style="color:#999;">Tied</div>'
-    w_color = "#221e8f" if winner == "Michael" else "#8a005c"
+    w_color = PLAYER_COLORS["Michael"] if winner == "Michael" else PLAYER_COLORS["Sarah"]
     return f'<div class="wm-win-size"><span style="color:{w_color};">{winner}</span> wins by <b>{margin:,.0f}</b></div>'
 
 def render_win_margin_block(stats):
@@ -1086,7 +1127,7 @@ def render_win_margin_block(stats):
         return ""
     winner = stats["winner"]
     win_lbl = "M" if winner == "Michael" else ("S" if winner == "Sarah" else None)
-    win_color = "#221e8f" if winner == "Michael" else ("#8a005c" if winner == "Sarah" else "#999")
+    win_color = PLAYER_COLORS["Michael"] if winner == "Michael" else (PLAYER_COLORS["Sarah"] if winner == "Sarah" else "#999")
 
     rows = _pct_bar_row("All", "#6c757d", stats["pct_all"], stats["record_all"], "largest", "tightest", "win")
     if win_lbl:
@@ -1147,7 +1188,7 @@ def render_score_headline(stats):
     if not stats:
         return ""
     parts = []
-    for p, color in [("Michael", "#221e8f"), ("Sarah", "#8a005c")]:
+    for p, color in [("Michael", PLAYER_COLORS["Michael"]), ("Sarah", PLAYER_COLORS["Sarah"])]:
         s = stats.get(p)
         if not s: continue
         parts.append(f'<span style="color:{color};">{p}</span> <b>{s["score"]:,.0f}</b>')
@@ -1162,7 +1203,7 @@ def render_score_percentile_block(stats, title="Score Percentile", noun="score")
     all_info = stats.get("_all", {})
     if all_info:
         markers, notes, vals = "", "", ""
-        for p, color in [("Michael", "#221e8f"), ("Sarah", "#8a005c")]:
+        for p, color in [("Michael", PLAYER_COLORS["Michael"]), ("Sarah", PLAYER_COLORS["Sarah"])]:
             info = all_info.get(p)
             if not info: continue
             pos = max(2.0, min(98.0, info["pct"]))
@@ -1175,7 +1216,7 @@ def render_score_percentile_block(stats, title="Score Percentile", noun="score")
         rows += (f'<div class="hbar-row"><span class="hbar-lbl" style="color:#767676;">All</span>'
                  f'<div class="pct-bar-track">{markers}</div>'
                  f'<span class="hbar-lbl wm-all-vals">{vals}</span></div>{notes}')
-    for p, color in [("Michael", "#221e8f"), ("Sarah", "#8a005c")]:
+    for p, color in [("Michael", PLAYER_COLORS["Michael"]), ("Sarah", PLAYER_COLORS["Sarah"])]:
         s = stats.get(p)
         if not s: continue
         rows += _pct_bar_row(p[0], color, s["pct"], s.get("record"), "best", "worst", noun)
@@ -1899,7 +1940,7 @@ def get_ordinal(n):
     else: suffix = {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')
     return f"{n}{suffix}"
 
-def leader_color(l): return "#221e8f" if l == "Michael" else ("#8a005c" if l == "Sarah" else "#999")
+def leader_color(l): return PLAYER_COLORS["Michael"] if l == "Michael" else (PLAYER_COLORS["Sarah"] if l == "Sarah" else "#999")
 
 def render_stop_badge(player, tip):
     """A "streak ended" badge, colored by whose streak it was — an inline SVG
@@ -2019,7 +2060,7 @@ def render_rolling_avg_run_block(df, window, label):
 
     if not sw or sw == "Tie" or cs <= 0: return ""
 
-    color = "#221e8f" if sw == "Michael" else "#8a005c"
+    color = PLAYER_COLORS["Michael"] if sw == "Michael" else PLAYER_COLORS["Sarah"]
     rec = ms[sw]
     past_blocks = [b for b in completed_blocks[sw] if b['len'] >= cs]
     times_reached = len(past_blocks) + 1
@@ -2079,7 +2120,7 @@ def render_rolling_margin_block(stats):
     if not stats: return ""
     leader = stats["winner"]
     lbl = "M" if leader == "Michael" else ("S" if leader == "Sarah" else None)
-    color = "#221e8f" if leader == "Michael" else ("#8a005c" if leader == "Sarah" else "#999")
+    color = PLAYER_COLORS["Michael"] if leader == "Michael" else (PLAYER_COLORS["Sarah"] if leader == "Sarah" else "#999")
     rows = _pct_bar_row("All", "#6c757d", stats["pct_all"], stats["record_all"], "largest", "tightest", "lead")
     if lbl:
         rows += _pct_bar_row(lbl, color, stats["pct_winner"], stats["record_winner"], "largest", "tightest", "lead")
@@ -2150,7 +2191,7 @@ def get_full_category_forecast(df, cat):
     vs_sh = ""
     if sw and sw != "Tie" and cs > 0:
         rec = ms[sw]
-        color = "#221e8f" if sw == "Michael" else "#8a005c"
+        color = PLAYER_COLORS["Michael"] if sw == "Michael" else PLAYER_COLORS["Sarah"]
         # Past blocks at least as long as the current streak — every one of
         # them passed through this same length on the way up, so counting
         # them (plus the current run) gives "how many times has this streak
@@ -2247,7 +2288,7 @@ def get_full_category_forecast(df, cat):
         # ending today never adds height to the card.
         self_broken_badges = []
         for p in ["Michael", "Sarah"]:
-            color = "#221e8f" if p == "Michael" else "#8a005c"
+            color = PLAYER_COLORS["Michael"] if p == "Michael" else PLAYER_COLORS["Sarah"]
             for t in th:
                 tid = t['id']
                 cur, rec = crun[p][tid], cmax[p][tid]
@@ -2651,12 +2692,12 @@ if not raw_data_all.empty:
         reference_date = datetime.date(2025, 10, 28)
         timeguessr_day = 880 + (selected_date - reference_date).days
 
-        # Exit edit mode after a successful save (must run before the Edit toggle below
-        # is instantiated — Streamlit forbids setting a widget's session-state value
-        # after the widget with that key has already been created in the same run).
-        if st.session_state.pop(f"_exit_edit_page_{selected_date}", False):
-            st.session_state[f"edit_page_{selected_date}"] = False
         is_page_edit = st.session_state.get(f"edit_page_{selected_date}", False)
+
+        # Set by a Save button just before its rerun, so it has to be shown here.
+        saved_msg = st.session_state.pop("_saved_msg", None)
+        if saved_msg:
+            st.toast(saved_msg)
 
         if "last_viewed_timeguessr_day" not in st.session_state:
             st.session_state["last_viewed_timeguessr_day"] = timeguessr_day
@@ -2668,7 +2709,10 @@ if not raw_data_all.empty:
             _SCORING_OVERRIDE = None
         row_for_stats = date_rows.iloc[0] if not date_rows.empty else None
         _real_row = date_rows_real.iloc[0] if not date_rows_real.empty else None
-        has_community = _real_row is not None and pd.notna(_real_row.get("Community Average"))
+        community_cols = [c for c in ("Community Average", "Community Round Score",
+                                      "Community Time Distance", "Community Geography Distance")
+                          if c in date_rows_real.columns]
+        has_community = bool(date_rows_real[community_cols].notna().any().any())
         if has_community and not is_page_edit:
             for r_idx in range(1, 6):
                 for k in [f"cs_{r_idx}_{selected_date}", f"ct_{r_idx}_{selected_date}", f"cd_{r_idx}_{selected_date}", f"cu_{r_idx}_{selected_date}"]:
@@ -2773,7 +2817,128 @@ if not raw_data_all.empty:
         edit_act = True if not act_exists else edit_page
         p_state["Michael"]['edit'] = edit_page
         p_state["Sarah"]['edit'] = edit_page
-        edit_community = edit_page
+        # A section shows its inputs in Edit mode, or while it has nothing saved
+        # and entry is still under way (today, a day nobody has played, or after
+        # a save this session). Saving one section so leaves the others open.
+        keep_open = is_today or date_rows.empty or st.session_state.get(f"_entering_{selected_date}", False)
+        for p_name in ("Michael", "Sarah"):
+            p_state[p_name]['open'] = edit_page or (not p_state[p_name]['has_g'] and keep_open)
+        community_open = edit_page or (not has_community and keep_open)
+        # Entry and checks use the day's real scoring formula, never Old/New.
+        if p_state["Michael"]['open'] or p_state["Sarah"]['open']:
+            _SCORING_OVERRIDE = None
+
+        PLAYER_ROW = [0.5, 1.2, 1, 1.5, 1]
+        COMMUNITY_ROW = [0.5, 1.2, 1, 1.5]
+
+        # --- Checks shared by the live status lines and the Save buttons ---
+        saved_years = {}
+        if act_exists:
+            for _, a_row in curr_act.iterrows():
+                if pd.notna(a_row.get('Year')):
+                    saved_years[int(a_row['Timeguessr Round'])] = int(a_row['Year'])
+
+        def _filled(*values):
+            return any(str(v or "").strip() for v in values)
+
+        def _number(text):
+            try: return float(str(text or "").strip())
+            except ValueError: return None
+
+        def _round_problems(missing_by_round, fields):
+            """Turn {round: [missing fields]} into short messages."""
+            blank = [f"R{r}" for r, m in missing_by_round.items() if len(m) == fields]
+            out = [f"R{r} needs {', '.join(m)}" for r, m in missing_by_round.items() if 0 < len(m) < fields]
+            if blank: out.append(f"{', '.join(blank)} not started")
+            return out
+
+        def actuals_status(rows):
+            missing, invalid = {}, []
+            for r in range(1, 6):
+                rr = rows.get(r, {})
+                missing[r] = [label for label, key in (("city", "City"), ("year", "_year"), ("country", "Country"))
+                              if not _filled(rr.get(key))]
+                if _filled(rr.get("_year")) and not rr.get("Year"):
+                    invalid.append(f"R{r} year must be 1900-{selected_date.year}")
+            done = sum(1 for r in range(1, 6) if rows.get(r, {}).get("_valid"))
+            touched = any(len(m) < 3 for m in missing.values())
+            return done, touched, _round_problems(missing, 3) + invalid
+
+        def player_status(p_name):
+            st_state = p_state[p_name]
+            inputs = st_state['input']
+            missing, invalid, done = {}, [], 0
+            for r in range(1, 6):
+                d = inputs.get(r, {})
+                missing[r] = [label for label, key in (("year", "year"), ("distance", "dist_raw")) if not _filled(d.get(key))]
+                bad = []
+                if _filled(d.get('year')) and not d.get('y_valid'):
+                    bad.append(f"R{r} year must be 1900-{selected_date.year}")
+                if _filled(d.get('dist_raw')) and (d.get('dist_value') is None or d.get('unit') is None):
+                    bad.append(f"R{r} distance needs a unit (ft, mi, m or km)")
+                invalid += bad
+                done += not missing[r] and not bad
+            total = _number(st_state.get('total_input'))
+            touched = _filled(*(st_state.get(k) for k in ('total_input', 'pct_in', 'yrs_in', 'loc_in')),
+                              *(d.get(k) for d in inputs.values() for k in ('dist_raw', 'year')))
+            problems = _round_problems(missing, 2) + invalid
+            if total is None:
+                problems.append("Total Score is missing")
+            elif done == 5 and abs(round(total) - st_state['comp_tot']) > 10:
+                problems.append("Total Score differs from computed by more than 10")
+            # Time scores are stored with the guess, so they need saved answers.
+            typed = {r: actual_rounds_data.get(r, {}).get('year') for r in range(1, 6)}
+            if any(typed[r] is None or saved_years.get(r) != int(typed[r]) for r in typed):
+                problems.insert(0, "save Actuals first")
+            return done, touched, problems
+
+        def community_status(rounds, stats):
+            invalid, done = [], 0
+            for r in range(1, 6):
+                ci = rounds.get(r, {})
+                done += all(_filled(ci.get(k)) for k in ('score', 'time', 'dist'))
+                for key, label in (('score', 'score'), ('time', 'time')):
+                    if _filled(ci.get(key)) and _number(ci.get(key)) is None:
+                        invalid.append(f"R{r} {label} is not a number")
+                if _filled(ci.get('dist')) and parse_distance_input(ci.get('dist'), default_unit="mi")[1] is None:
+                    invalid.append(f"R{r} distance is not recognised")
+            for key, label in (('avg', 'Average Score'), ('yrs', 'Years Average'), ('loc', 'Location Average')):
+                if _filled(stats.get(key)) and _number(stats.get(key)) is None:
+                    invalid.append(f"{label} is not a number")
+            scores = [_number(rounds.get(r, {}).get('score')) for r in range(1, 6)]
+            avg = _number(stats.get('avg'))
+            if avg is not None and None not in scores and abs(sum(scores) - avg) > 10:
+                invalid.append("round scores differ from Average Score by more than 10")
+            touched = _filled(*stats.values(), *(v for ci in rounds.values() for k, v in ci.items() if k != 'dist_unchanged'))
+            return done, touched, invalid
+
+        def show_status(done, touched, problems):
+            if not touched: state, text = "idle", f"{done}/5 rounds"
+            elif problems: state, text = "bad", f"{done}/5 rounds · " + " · ".join(problems)
+            else: state, text = "good", f"{done}/5 rounds · ready to save"
+            st.markdown(f'<div class="entry-status {state}">{text}</div>', unsafe_allow_html=True)
+
+        def header_row(name, widths, labels):
+            columns = st.container(key=f"round_box_head_{name}").columns(widths, gap="small")
+            for column, label in zip(columns, labels):
+                column.markdown(f'<div class="row-head">{label}</div>', unsafe_allow_html=True)
+
+        def score_chip(column, text, theme, title=""):
+            column.markdown(f'<div class="score-box score-chip sb-{theme}" title="{title}">{text}</div>', unsafe_allow_html=True)
+
+        def total_check(column, typed, computed):
+            value = _number(typed)
+            if value is None or not computed:
+                theme, text = "neutral", f"{computed:,.0f}"
+            else:
+                diff = round(value) - computed
+                theme = "good" if abs(diff) <= 10 else "bad"
+                text = f"{computed:,.0f} ({diff:+,.0f})"
+            column.markdown(f'<p class="field-label">Computed</p><div class="score-box sb-{theme}">{text}</div>', unsafe_allow_html=True)
+
+        # Clicks are handled once every input has been drawn, so that the rerun
+        # after a save cannot discard what is typed in the other sections.
+        save_clicks = {}
 
         # --- ACTUALS (full-width section on top) ---
         # On the current day, if the two haven't both played yet, the actual
@@ -2790,8 +2955,6 @@ if not raw_data_all.empty:
 
         # --- ACTUAL ANSWERS ROUNDS ---
         actual_rounds_data = {}
-        all_valid_act = True
-        save_rows_act = []
         actuals_box_html = None
 
         if True:  # the Actuals section always renders now (masked when mask_actuals)
@@ -2846,10 +3009,30 @@ if not raw_data_all.empty:
                 # The whole editable Actuals grid is one fragment: typing in it
                 # only reruns/re-renders these 5 columns, not every Michael /
                 # Sarah / Community field (and the momentum boxes) below it.
-                # Outputs go through session_state; the shared Submit button
+                # Outputs go through session_state; the Save buttons
                 # (outside every fragment) triggers a full rerun that rebuilds
                 # them from scratch.
                 _all_countries = list(config.get('countries', {}).keys())
+
+                def _autofill_location(r):
+                    """A city with one country (and subdivision) on record
+                    fills those fields in."""
+                    c_key, s_key = f"ac_{r}_{selected_date}", f"as_{r}_{selected_date}"
+                    auto_key = f"_auto_country_{r}_{selected_date}"
+                    # Drop what an earlier city filled in; a hand-picked country stays.
+                    if st.session_state.get(auto_key) and st.session_state.get(c_key) == st.session_state.pop(auto_key):
+                        st.session_state[c_key] = st.session_state[s_key] = ""
+                    city = (st.session_state.get(f"acity_{r}_{selected_date}") or "").strip().casefold()
+                    if not city or act_df.empty:
+                        return
+                    past = act_df[act_df['Timeguessr Day'] != timeguessr_day]
+                    hits = past[past['City'].fillna("").astype(str).str.strip().str.casefold() == city]
+                    countries = hits['Country'].dropna().unique()
+                    if len(countries) != 1 or countries[0] not in _all_countries:
+                        return
+                    st.session_state[c_key] = st.session_state[auto_key] = countries[0]
+                    subs = hits['Subdivision'].fillna("").unique()
+                    st.session_state[s_key] = subs[0] if len(subs) == 1 else ""
 
                 @st.fragment
                 def _actuals_editor():
@@ -2872,7 +3055,6 @@ if not raw_data_all.empty:
                             s_def = row.get('Subdivision', '')
                             c_val = row.get('City', '')
 
-                            y = st.text_input("Year", value=y_val, key=f"ay_{r}_{selected_date}", disabled=not edit_act)
                             # The current value might be a city that's never been
                             # recorded anywhere else — always keep it selectable
                             # as the default even if it's not in `all_cities`.
@@ -2881,8 +3063,11 @@ if not raw_data_all.empty:
                             cit = st.selectbox(
                                 "City", city_options, index=c_val_idx,
                                 accept_new_options=True, filter_mode="prefix",
-                                key=f"acity_{r}_{selected_date}", disabled=not edit_act
+                                key=f"acity_{r}_{selected_date}", disabled=not edit_act,
+                                on_change=_autofill_location, args=(r,)
                             ) or ""
+
+                            y = st.text_input("Year", value=y_val, key=f"ay_{r}_{selected_date}", disabled=not edit_act)
 
                             # Build country list from config; float countries matching typed city to top
                             typed_city_for_country = (cit or "").strip().lower()
@@ -2897,10 +3082,13 @@ if not raw_data_all.empty:
                             opts = [""] + matching_countries + other_countries
                             matching_country_set = set(matching_countries)
 
-                            c_def = c_def_raw if c_def_raw in opts else opts[0]
-                            c_idx = opts.index(c_def) if c_def in opts else 0
+                            # Seeded through session state (not index=) so that
+                            # autofill can set the same key.
+                            c_key = f"ac_{r}_{selected_date}"
+                            if c_key not in st.session_state:
+                                st.session_state[c_key] = c_def_raw if c_def_raw in opts else ""
                             cou = st.selectbox(
-                                "Country", opts, index=c_idx,
+                                "Country", opts,
                                 format_func=lambda c, ms=matching_country_set: ("★ " + c if c in ms else c),
                                 key=f"ac_{r}_{selected_date}", disabled=not edit_act
                             )
@@ -2923,11 +3111,12 @@ if not raw_data_all.empty:
                                 subs_ordered = [""] + matching_subs + other_subs
                                 matching_set = set(matching_subs)
 
-                                if s_def in subs_ordered: s_idx = subs_ordered.index(s_def)
-                                else: s_idx = 0
+                                s_key = f"as_{r}_{selected_date}"
+                                if st.session_state.get(s_key) not in subs_ordered:
+                                    st.session_state[s_key] = s_def if s_def in subs_ordered else ""
 
                                 sub = st.selectbox(
-                                    "Sub", subs_ordered, index=s_idx,
+                                    "Sub", subs_ordered,
                                     format_func=lambda s, ms=matching_set: ("★ " + s if s in ms else s),
                                     key=f"as_{r}_{selected_date}", disabled=not edit_act
                                 )
@@ -2940,44 +3129,44 @@ if not raw_data_all.empty:
                                 "Timeguessr Day": timeguessr_day, "Timeguessr Round": r,
                                 "City": cit, "Subdivision": sub, "Country": cou,
                                 "Year": int(y) if valid_y else 0,
-                                "_valid": bool(y and cou and cit and valid_y),
+                                "_valid": bool(y and cou and cit and valid_y), "_year": y,
                             }
+                    prev_years = st.session_state.get("_act_year_data", {})
                     st.session_state["_act_year_data"] = year_data
                     st.session_state["_act_rows"] = rows
+                    show_status(*actuals_status(rows))
+                    # On a fragment-only rerun, a changed year needs a full
+                    # rerun so the player time scores pick it up. Never during a
+                    # full run, which would swallow a Submit click.
+                    full_run = st.session_state.pop("_act_full_run", False)
+                    if not full_run and year_data != prev_years:
+                        st.rerun()
 
+                st.session_state["_act_full_run"] = True
                 _actuals_editor()
 
                 actual_rounds_data = st.session_state.get("_act_year_data", {})
                 if edit_act:
-                    _rows = [st.session_state["_act_rows"][r] for r in range(1, 6) if r in st.session_state.get("_act_rows", {})]
-                    all_valid_act = len(_rows) == 5 and all(rr["_valid"] for rr in _rows)
-                    save_rows_act = [{k: v for k, v in rr.items() if k != "_valid"} for rr in _rows]
-
-            # Actuals save logic is invoked from the single shared Submit button below
-            # (see submit_actuals()), rather than its own button here.
+                    _, _mid, _ = st.columns([2, 1, 2])
+                    with _mid:
+                        clicked = st.button("Save Actuals", key=f"save_act_{selected_date}", use_container_width=True)
+                    message_slot = st.container()
+                    if clicked:
+                        save_clicks["Actuals"] = message_slot
 
             st.divider()
 
         # --- MICHAEL / SARAH / COMMUNITY (3 columns, kept in lock-step via min-height slots
         #     that grow instead of scrolling if content needs more room) ---
-        HEADER_SLOT_H = 50   # header (+ optional "hidden" caption) — the Edit toggle is shared, above (below the selected_date)
-        ROUND_SLOT_H = 180   # one round's inputs/scores (2 side-by-side rows)
-        st.markdown(f"""
-        <style>
-            div[class*="st-key-hdr_box_"] {{ min-height: {HEADER_SLOT_H}px; }}
-            div[class*="st-key-round_box_"] {{ min-height: {ROUND_SLOT_H}px; }}
-        </style>
-        """, unsafe_allow_html=True)
-
         # The whole editable Michael / Sarah / Community block is one
         # fragment: editing any score/year/distance field here only reruns
         # and re-renders these three columns — not the Actuals grid, the
         # momentum boxes, or the data pipeline. Cross-fragment outputs go
-        # through session_state; the shared Submit button (outside every
+        # through session_state; the Save buttons (outside every
         # fragment) does a full rerun that rebuilds them from scratch.
         @st.fragment
         def _msc_editor():
-            michael_col, sarah_col, community_col = st.columns([1, 1, 1])
+            michael_col, sarah_col, community_col = st.container(key="entry_grid").columns([1, 1, 1], gap="medium")
 
             # Once submitted and not editing, the consolidated score box below already
             # names the player/community right at its top — a section title above it
@@ -2986,7 +3175,7 @@ if not raw_data_all.empty:
             # "???" placeholders on its own if Community hasn't submitted yet),
             # matching the player boxes — this keeps a submit button available
             # whenever these fields are actually shown as editable.
-            community_fields_disabled = not edit_community and not date_rows.empty
+            community_fields_disabled = not community_open and not date_rows.empty
 
             for col, p_name in [(michael_col, "Michael"), (sarah_col, "Sarah")]:
                 st_state = p_state[p_name]
@@ -2998,17 +3187,22 @@ if not raw_data_all.empty:
                 # The header would be redundant then (the box already names itself
                 # at its own top), so skip the reserved header slot entirely rather
                 # than leaving it empty.
-                show_consolidated_box = not st_state['edit'] and not date_rows.empty
+                show_consolidated_box = not st_state['open'] and not date_rows.empty
                 if show_consolidated_box: continue
                 with col, st.container(key=f"hdr_box_{p_name}_{selected_date}", border=False):
-                    p_color = "#221e8f" if p_name == "Michael" else "#8a005c"
-                    st.markdown(f'<div class="section-title" style="color:{p_color};">{p_name}</div>', unsafe_allow_html=True)
+                    st.markdown(f'<div class="section-title p-{p_name.lower()}">{p_name}</div>', unsafe_allow_html=True)
 
             if not community_fields_disabled:
                 with community_col, st.container(key=f"hdr_box_community_{selected_date}", border=False):
-                    st.markdown('<div class="section-title" style="color:#6c757d;">Community</div>', unsafe_allow_html=True)
+                    st.markdown('<div class="section-title p-community">Community</div>', unsafe_allow_html=True)
 
-            # --- PLAYER ROUNDS (each column loops its own 5 rounds, one fixed-height slot per round) ---
+            def _fmt_c_dist(meters, unit):
+                if unit == "km": return f"{meters/1000:.3f} km"
+                if unit == "mi": return f"{meters/1609.344:.3f} mi"
+                if unit == "ft": return f"{meters/0.3048:.0f} ft"
+                return f"{meters:.0f} m"
+
+            # --- PLAYER ROUNDS (one line per round) ---
             community_round_input = {}
 
             for col, p_name in [(michael_col, "Michael"), (sarah_col, "Sarah")]:
@@ -3019,7 +3213,7 @@ if not raw_data_all.empty:
                     # fragment-only rerun would otherwise stack on the last run.
                     st_state['comp_tot'] = 0
                     st_state['input'] = {}
-                    show_consolidated_box = not st_state['edit'] and not date_rows.empty
+                    show_consolidated_box = not st_state['open'] and not date_rows.empty
                     if show_consolidated_box:
                         other = "Sarah" if p_name == "Michael" else "Michael"
                         my_total = row_for_stats.get(f"{p_name} Total Score") if row_for_stats is not None else None
@@ -3028,9 +3222,11 @@ if not raw_data_all.empty:
                         box_html = generate_player_html(p_name, date_rows, ["Michael", "Sarah"], highlight=highlight, pct_data=compute_snapshot_percentiles(date_rows))
                         components_html(f'{DAILY_SNAPSHOT_CSS}{box_html}', height=450, scrolling=True)
                         continue
+                    header_row(p_name, PLAYER_ROW, ("", "Year", "Score", "Distance", "Score"))
                     for r in range(1, 6):
-                      with st.container(key=f"round_box_{p_name}_{r}_{selected_date}", border=True):
+                      with st.container(key=f"round_box_{p_name}_{r}_{selected_date}"):
                         d_dist, d_year = "", ""
+                        stored_dist_m = None
 
                         if st_state['has_g']:
                             r_row = st_state['curr'][st_state['curr']['Timeguessr Round'] == r]
@@ -3038,6 +3234,7 @@ if not raw_data_all.empty:
                                 rw = r_row.iloc[0]
                                 dist_raw = rw.get(f'{p_name} Geography Distance')
                                 if pd.notna(dist_raw):
+                                    stored_dist_m = float(dist_raw)
                                     d_dist = f"{float(dist_raw)/0.3048:.0f} ft"
                                 time_raw = rw.get(f'{p_name} Time Guessed')
                                 if pd.notna(time_raw): d_year = str(int(time_raw))
@@ -3045,18 +3242,18 @@ if not raw_data_all.empty:
                         d_key = f"d_{p_name}_{r}_{selected_date}"
                         y_key = f"y_{p_name}_{r}_{selected_date}"
 
-                        st.markdown(f'<p style="text-align:center; font-weight:700;">Round {r}</p>', unsafe_allow_html=True)
-
                         # Pre-calculate scores from session state before rendering widgets
                         g_score_disp = None
                         d_meters_calc = 0
                         current_dist_val = st.session_state.get(d_key, d_dist)
                         current_dist_num, current_unit = parse_distance_input(current_dist_val)
                         has_dist_val = current_dist_num is not None
-                        dist_unit_missing = has_dist_val and current_unit is None
+                        # The prefill is rounded to whole feet, so converting it
+                        # back would drift from the recorded distance.
+                        dist_unchanged = stored_dist_m is not None and current_dist_val == d_dist
                         if has_dist_val and current_unit is not None:
                             if current_dist_num >= 0:
-                                d_meters_calc = distance_to_meters(current_dist_num, current_unit)
+                                d_meters_calc = stored_dist_m if dist_unchanged else distance_to_meters(current_dist_num, current_unit)
                                 g_score_disp = geography_score(d_meters_calc, selected_date)
                                 st_state['comp_tot'] += g_score_disp
 
@@ -3078,62 +3275,25 @@ if not raw_data_all.empty:
                                         t_score_disp = calculate_time_score(y_val, act_y, selected_date)
                                         st_state['comp_tot'] += t_score_disp
 
-                        submitted = st_state['has_g'] and not st_state['edit']
-                        p_color = "#221e8f" if p_name == "Michael" else "#8a005c"
-                        p_bg = "#dde5eb" if p_name == "Michael" else "#edd3df"
+                        no_col, yr_col, ts_col, dist_col, gs_col = st.columns(PLAYER_ROW, gap="small", vertical_alignment="center")
+                        no_col.markdown(f'<div class="round-no">R{r}</div>', unsafe_allow_html=True)
+                        year_val_in = yr_col.text_input("Year", value=d_year, key=y_key, label_visibility="collapsed")
+                        dist_val = dist_col.text_input("Distance", value=d_dist, key=d_key, label_visibility="collapsed")
 
-                        if submitted:
-                            year_val_in = d_year
-                            dist_val = d_dist
-
-                            time_txt = f"{t_score_disp:.0f}" if t_score_disp is not None else ("?" if y_valid else "—")
-                            geo_txt = f"{g_score_disp:.0f}" if g_score_disp is not None else "—"
-
-                            st.markdown(f'''<div style="background:{p_bg}; border-radius:10px; padding:10px 14px; border-left:4px solid {p_color}; box-shadow:0 2px 6px rgba(0,0,0,0.1); margin-top:2px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                <span style="color:#444; font-size:0.9em;">📅 {d_year or "—"}</span>
-                <span style="color:{p_color}; background-color:{p_bg}; font-weight:700; font-size:0.9em; padding:1px 8px; border-radius:6px; white-space:nowrap;">{time_txt}</span>
-            </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:6px;">
-                <span style="color:#444; font-size:0.9em;">🌎 {d_dist or "—"}</span>
-                <span style="color:{p_color}; background-color:{p_bg}; font-weight:700; font-size:0.9em; padding:1px 8px; border-radius:6px; white-space:nowrap;">{geo_txt}</span>
-            </div>
-        </div>''', unsafe_allow_html=True)
+                        if t_score_disp is not None:
+                            score_chip(ts_col, f"{t_score_disp:.0f}", p_name.lower())
+                        elif y_valid:
+                            score_chip(ts_col, "?", "pending", "Save actuals to see score")
                         else:
-                            show_time_box = has_year_val and (t_score_disp is not None or y_valid)
-                            if show_time_box:
-                                yr_col, ts_col = st.columns(2)
-                            else:
-                                yr_col = ts_col = st.container()
-                            with yr_col:
-                                year_val_in = st.text_input("Year", value=d_year, key=y_key)
-                            if show_time_box:
-                                with ts_col:
-                                    c_color = "#221e8f" if p_name == "Michael" else "#8a005c"
-                                    c_bg = "#dde5eb" if p_name == "Michael" else "#edd3df"
-                                    if t_score_disp is not None:
-                                        st.markdown(f'<div style="margin-top: 0px;"><label style="margin-bottom: 6px; display: block;"><p style="font-size: 14px; margin: 0; padding: 0;">Score</p></label><div class="score-box" style="background-color:{c_bg}; color:{c_color}; border-left:5px solid {c_color};">📅 {t_score_disp:.0f}</div></div>', unsafe_allow_html=True)
-                                    elif y_valid:
-                                        st.markdown(f'<div style="margin-top: 0px;"><label style="margin-bottom: 6px; display: block;"><p style="font-size: 14px; margin: 0; padding: 0;">Score</p></label><div class="score-box" style="background-color:#bcb0ff; color:#221e8f; border-left:5px solid #221e8f;" title="Submit actuals to see score">📅 ?</div></div>', unsafe_allow_html=True)
-
-                            show_geo_box = has_dist_val and g_score_disp is not None
-                            if show_geo_box:
-                                dist_col, gs_col = st.columns(2)
-                            else:
-                                dist_col = gs_col = st.container()
-                            with dist_col:
-                                dist_val = st.text_input("Distance", value=d_dist, key=d_key)
-                                if dist_unit_missing:
-                                    st.caption("⚠️ Include a unit: ft, mi, m, or km")
-                            if show_geo_box:
-                                with gs_col:
-                                    c_color = "#221e8f" if p_name == "Michael" else "#8a005c"
-                                    c_bg = "#dde5eb" if p_name == "Michael" else "#edd3df"
-                                    st.markdown(f'<div style="margin-top: 0px;"><label style="margin-bottom: 6px; display: block;"><p style="font-size: 14px; margin: 0; padding: 0;">Score</p></label><div class="score-box" style="background-color:{c_bg}; color:{c_color}; border-left:5px solid {c_color};">🌎 {g_score_disp:.0f}</div></div>', unsafe_allow_html=True)
+                            score_chip(ts_col, "—", "neutral")
+                        if g_score_disp is not None:
+                            score_chip(gs_col, f"{g_score_disp:.0f}", p_name.lower())
+                        else:
+                            score_chip(gs_col, "—", "neutral")
 
                         st_state['input'][r] = {
                             'dist_raw': dist_val, 'dist_value': current_dist_num, 'unit': current_unit,
-                            'dist_m': d_meters_calc,
+                            'dist_m': d_meters_calc, 'dist_unchanged': dist_unchanged,
                             'year': year_val_in, 'year_int': year_int, 'y_valid': y_valid,
                             'g_score': g_score_disp
                         }
@@ -3144,9 +3304,9 @@ if not raw_data_all.empty:
                 box_html = generate_community_html(date_rows, pct_data=compute_snapshot_percentiles(date_rows))
                 components_html(f'{DAILY_SNAPSHOT_CSS}{box_html}', height=450, scrolling=True)
               else:
+                header_row("Community", COMMUNITY_ROW, ("", "Score", "Time", "Distance"))
                 for r in range(1, 6):
-                  with st.container(key=f"round_box_community_{r}_{selected_date}", border=True):
-                    st.markdown(f'<p style="text-align:center; font-weight:700;">Round {r}</p>', unsafe_allow_html=True)
+                  with st.container(key=f"round_box_community_{r}_{selected_date}"):
                     row_r_df = date_rows[date_rows["Timeguessr Round"] == r]
                     row_r = row_r_df.iloc[0] if not row_r_df.empty else None
 
@@ -3160,82 +3320,42 @@ if not raw_data_all.empty:
                     def_c_dist = ""
                     if row_r is not None and pd.notna(row_r.get("Community Geography Distance")):
                         cval = float(row_r.get("Community Geography Distance"))
-                        if last_c_unit == "km":  def_c_dist = f"{cval/1000:.3f} km"
-                        elif last_c_unit == "mi": def_c_dist = f"{cval/1609.344:.3f} mi"
-                        elif last_c_unit == "ft": def_c_dist = f"{cval/0.3048:.0f} ft"
-                        else:                     def_c_dist = f"{cval:.0f} m"
+                        def_c_dist = _fmt_c_dist(cval, last_c_unit)
 
-                    if community_fields_disabled:
-                        c_score_in, c_time_in, c_dist_in = def_c_score, def_c_time, def_c_dist
+                    no_col, sc_col, tm_col, ds_col = st.columns(COMMUNITY_ROW, gap="small", vertical_alignment="center")
+                    no_col.markdown(f'<div class="round-no">R{r}</div>', unsafe_allow_html=True)
+                    c_score_in = sc_col.text_input("Score", value=def_c_score, key=f"cs_{r}_{selected_date}", label_visibility="collapsed")
+                    c_time_in = tm_col.text_input("Time", value=def_c_time, key=f"ct_{r}_{selected_date}", label_visibility="collapsed")
+                    c_dist_in = ds_col.text_input("Distance", value=def_c_dist, key=f"cd_{r}_{selected_date}", label_visibility="collapsed")
+                    # A bare number (no unit typed) is assumed to be miles —
+                    # TimeGuessr's own community-average display is in miles,
+                    # so that's what's almost always being copied in here.
+                    _, c_dist_unit = parse_distance_input(c_dist_in, default_unit="mi")
+                    if c_dist_unit is not None:
+                        st.session_state[c_unit_key] = c_dist_unit
 
-                        # Estimated scores derived from the average years-off/distance, purely for
-                        # display — NOT the true community average (that would require averaging
-                        # individual scores, not scoring the averaged inputs), so shown in quotes
-                        # and never saved anywhere.
-                        # Both are scaled so geo + time equals the round score.
-                        time_est_txt, geo_est_txt = "—", "—"
-                        if row_r is not None:
-                            g_est, t_est = community_geo_time_est(row_r.get("Community Geography Distance"),
-                                                                  row_r.get("Community Time Distance"),
-                                                                  row_r.get("Community Round Score"), selected_date,
-                                                                  (row_r.get("Community Geography Score"), row_r.get("Community Time Score")))
-                            if t_est is not None: time_est_txt = f'"{t_est:,.0f}"'
-                            if g_est is not None: geo_est_txt = f'"{g_est:,.0f}"'
-
-                        st.markdown(f'''<div style="background:#eef0f2; border-radius:10px; padding:10px 14px; border-left:4px solid #6c757d; box-shadow:0 2px 6px rgba(0,0,0,0.08); margin-top:2px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                <span style="color:#444; font-size:0.9em;">🏆 Score</span>
-                <span style="color:#495057; background-color:#e9ecef; font-weight:700; font-size:0.9em; padding:1px 8px; border-radius:6px; white-space:nowrap;">{def_c_score or "—"}</span>
-            </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:6px;">
-                <span style="color:#444; font-size:0.9em;">📅 {def_c_time or "—"}</span>
-                <span style="color:#495057; background-color:#e9ecef; font-weight:700; font-size:0.9em; padding:1px 8px; border-radius:6px; white-space:nowrap;">{time_est_txt}</span>
-            </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:6px;">
-                <span style="color:#444; font-size:0.9em;">🌎 {def_c_dist or "—"}</span>
-                <span style="color:#495057; background-color:#e9ecef; font-weight:700; font-size:0.9em; padding:1px 8px; border-radius:6px; white-space:nowrap;">{geo_est_txt}</span>
-            </div>
-        </div>''', unsafe_allow_html=True)
-                    else:
-                        c_score_in = st.text_input("Score", value=def_c_score, key=f"cs_{r}_{selected_date}")
-                        ctd1, ctd2 = st.columns(2)
-                        c_time_in = ctd1.text_input("Time", value=def_c_time, key=f"ct_{r}_{selected_date}")
-                        c_dist_in = ctd2.text_input("Distance", value=def_c_dist, key=f"cd_{r}_{selected_date}")
-                        # A bare number (no unit typed) is assumed to be miles —
-                        # TimeGuessr's own community-average display is in miles,
-                        # so that's what's almost always being copied in here.
-                        _, c_dist_unit = parse_distance_input(c_dist_in, default_unit="mi")
-                        if c_dist_in.strip() and c_dist_unit is None:
-                            st.caption("⚠️ Unrecognized unit — use ft, mi, m, or km (or leave it off for miles)")
-                        if c_dist_unit is not None:
-                            st.session_state[c_unit_key] = c_dist_unit
-
-                    community_round_input[r] = {'score': c_score_in, 'time': c_time_in, 'dist': c_dist_in}
+                    stored_c_dist = None if row_r is None else row_r.get("Community Geography Distance")
+                    community_round_input[r] = {
+                        'score': c_score_in, 'time': c_time_in, 'dist': c_dist_in,
+                        'dist_unchanged': pd.notna(stored_c_dist) and c_dist_in in
+                            [_fmt_c_dist(float(stored_c_dist), u) for u in ("ft", "mi", "m", "km")],
+                    }
             st.session_state['_comm_rounds'] = community_round_input
 
             # --- FOOTER (within each column) ---
             for col, p_name in [(michael_col, "Michael"), (sarah_col, "Sarah")]:
                 with col:
                     st_state = p_state[p_name]
-                    fields_disabled = st_state['has_g'] and not st_state['edit']
                     # Once the consolidated score box above is shown (view mode), it
                     # already covers everything — the Computed Total / Total Score /
                     # Percentile boxes here would just be redundant (and, for a player
                     # who never played, would otherwise show up as stray editable
                     # inputs), so skip them entirely in that case.
-                    show_consolidated_box = not st_state['edit'] and not date_rows.empty
+                    show_consolidated_box = not st_state['open'] and not date_rows.empty
                     hide_footer_boxes = show_consolidated_box
                     if not hide_footer_boxes:
                         st.markdown("---")
                     with st.container():
-                        if not hide_footer_boxes:
-                            ct1, ct2 = st.columns([1, 1])
-                            with ct1: st.markdown(f"**Computed Total**")
-                            with ct2:
-                                c_color = "#221e8f" if p_name == "Michael" else "#8a005c"
-                                c_bg = "#dde5eb" if p_name == "Michael" else "#edd3df"
-                                st.markdown(f'<div class="score-box" style="background-color:{c_bg}; color:{c_color}; border-left:5px solid {c_color};">{int(st_state["comp_tot"]):,}</div>', unsafe_allow_html=True)
-
                         pct_key = f"pct_{p_name}_{selected_date}_real"
                         yrs_key = f"yrs_{p_name}_{selected_date}_real"
                         loc_key = f"loc_{p_name}_{selected_date}_real"
@@ -3248,38 +3368,12 @@ if not raw_data_all.empty:
 
                         if hide_footer_boxes:
                             total_input = st_state['def_total']
-                        elif fields_disabled:
-                            tt1, tt2 = st.columns([1, 1])
-                            with tt1: st.markdown(f"**Total Score**")
-                            with tt2:
-                                ts_display = st_state['def_total'] or "—"
-                                st.markdown(f'<div class="score-box" style="background-color:{c_bg}; color:{c_color}; border-left:5px solid {c_color};">{ts_display}</div>', unsafe_allow_html=True)
-                            total_input = st_state['def_total']
                         else:
-                            total_input = st.text_input("Total Score", value=st_state['def_total'], key=ts_key)
+                            tot_col, check_col = st.columns(2)
+                            total_input = tot_col.text_input("Total Score", value=st_state['def_total'], key=ts_key)
+                            total_check(check_col, total_input, st_state['comp_tot'])
 
                         if hide_footer_boxes:
-                            pct_in = _stat_default(f"{p_name} Percentile", 100)
-                            yrs_in = _stat_default(f"{p_name} Years")
-                            loc_in = _stat_default(f"{p_name} Location")
-                        elif fields_disabled:
-                            pct_val = _stat_default(f"{p_name} Percentile", 100) or "—"
-                            yrs_val = _stat_default(f"{p_name} Years") or "—"
-                            loc_val = _stat_default(f"{p_name} Location") or "—"
-                            st.markdown(f'''<div style="background:{c_bg}; border-radius:10px; padding:10px 14px; border-left:4px solid {c_color}; box-shadow:0 2px 6px rgba(0,0,0,0.1); margin-top:2px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                <span style="color:#444; font-size:0.9em;">Percentile</span>
-                <span style="color:{c_color}; background-color:{c_bg}; font-weight:700; font-size:0.9em; padding:1px 8px; border-radius:6px; white-space:nowrap;">{pct_val}</span>
-            </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:6px;">
-                <span style="color:#444; font-size:0.9em;">Years</span>
-                <span style="color:{c_color}; background-color:{c_bg}; font-weight:700; font-size:0.9em; padding:1px 8px; border-radius:6px; white-space:nowrap;">{yrs_val}</span>
-            </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:6px;">
-                <span style="color:#444; font-size:0.9em;">Location</span>
-                <span style="color:{c_color}; background-color:{c_bg}; font-weight:700; font-size:0.9em; padding:1px 8px; border-radius:6px; white-space:nowrap;">{loc_val}</span>
-            </div>
-        </div>''', unsafe_allow_html=True)
                             pct_in = _stat_default(f"{p_name} Percentile", 100)
                             yrs_in = _stat_default(f"{p_name} Years")
                             loc_in = _stat_default(f"{p_name} Location")
@@ -3289,12 +3383,14 @@ if not raw_data_all.empty:
                             yrs_in = pc2.text_input("Years", value=_stat_default(f"{p_name} Years"), key=yrs_key)
                             loc_in = pc3.text_input("Location", value=_stat_default(f"{p_name} Location"), key=loc_key)
 
-                        # Stashed for the single shared Submit button below (each player's own
+                        # Stashed for the Save buttons below (each player's own
                         # widget values, looked up by name rather than captured by closure).
                         st_state['total_input'] = total_input
                         st_state['pct_in'] = pct_in
                         st_state['yrs_in'] = yrs_in
                         st_state['loc_in'] = loc_in
+                        if not hide_footer_boxes:
+                            show_status(*player_status(p_name))
 
             with community_col:
                 # Once fully submitted and not editing, the consolidated score box above
@@ -3313,12 +3409,6 @@ if not raw_data_all.empty:
                     if v is not None
                 )
 
-                if not community_fields_disabled:
-                    cct1, cct2 = st.columns([1, 1])
-                    with cct1: st.markdown(f"**Computed Total**")
-                    with cct2:
-                        st.markdown(f'<div class="score-box" style="background-color:#e9ecef; color:#495057; border-left:5px solid #6c757d;">{int(community_comp_tot):,}</div>', unsafe_allow_html=True)
-
                 def_c_avg = "" if row_for_stats is None or pd.isna(row_for_stats.get("Community Average")) else f"{row_for_stats.get('Community Average'):g}"
                 def_c_yrs = "" if row_for_stats is None or pd.isna(row_for_stats.get("Community Years Average")) else f"{row_for_stats.get('Community Years Average'):g}"
                 def_c_loc = "" if row_for_stats is None or pd.isna(row_for_stats.get("Community Location Average")) else f"{row_for_stats.get('Community Location Average'):g}"
@@ -3326,61 +3416,71 @@ if not raw_data_all.empty:
                 if community_fields_disabled:
                     c_avg_in, c_yrs_in, c_loc_in = def_c_avg, def_c_yrs, def_c_loc
                 else:
-                    c_avg_in = st.text_input("Average Score", value=def_c_avg, key=f"cavg_{selected_date}")
+                    avg_col, check_col = st.columns(2)
+                    c_avg_in = avg_col.text_input("Average Score", value=def_c_avg, key=f"cavg_{selected_date}")
+                    total_check(check_col, c_avg_in, community_comp_tot)
                     cf1, cf2 = st.columns(2)
                     c_yrs_in = cf1.text_input("Years Average", value=def_c_yrs, key=f"cyrs_{selected_date}")
                     c_loc_in = cf2.text_input("Location Average", value=def_c_loc, key=f"cloc_{selected_date}")
 
-                # Stashed for the single shared Submit button below.
+                # Stashed for the Save buttons below.
                 st.session_state['_comm_stats'] = {'avg': c_avg_in, 'yrs': c_yrs_in, 'loc': c_loc_in}
+                if not community_fields_disabled:
+                    show_status(*community_status(community_round_input, st.session_state['_comm_stats']))
 
         _msc_editor()
         community_round_input = st.session_state.get('_comm_rounds', {})
         community_stats_input = st.session_state.get('_comm_stats', {'avg': '', 'yrs': '', 'loc': ''})
 
-        # --- Single shared Submit button for the whole page ---
-        def _to_float_generic(s):
-            s = (s or "").strip()
-            if not s: return None
-            try: return float(s)
-            except ValueError: return None
+        # --- Save buttons, one under each editable column ---
+        btn_cols = st.container(key="entry_buttons").columns(3, gap="medium")
+        for col, name, editable in zip(btn_cols, ("Michael", "Sarah", "Community"),
+                                       (p_state["Michael"]['open'], p_state["Sarah"]['open'],
+                                        community_open or date_rows.empty)):
+            if not editable:
+                continue
+            with col:
+                # Community values only reach the stats file alongside a player.
+                blocked = name == "Community" and not (m_has or s_has)
+                clicked = st.button(f"Save {name}", key=f"save_{name}_{selected_date}", use_container_width=True,
+                                    disabled=blocked, help="Save a player's scores first" if blocked else None)
+                message_slot = st.container()
+                if clicked:
+                    save_clicks[name] = message_slot
 
-        def submit_actuals():
-            if not all_valid_act:
-                st.error("Actuals: Invalid or incomplete round data")
-                return False
-            try:
-                f_df = act_df[act_df['Timeguessr Day'] != timeguessr_day]
-                f_df = pd.concat([f_df, pd.DataFrame(save_rows_act)], ignore_index=True)
-                f_df.sort_values(['Timeguessr Day', 'Timeguessr Round']).to_csv(act_path, index=False)
-                return True
-            except Exception as e:
-                st.error(f"Actuals: Save failed: {e}")
-                return False
+        def write_actuals():
+            rows = st.session_state["_act_rows"]
+            new_rows = [{k: v for k, v in rows[r].items() if not k.startswith("_")} for r in range(1, 6)]
+            f_df = act_df[act_df['Timeguessr Day'] != timeguessr_day] if not act_df.empty else act_df
+            f_df = pd.concat([f_df, pd.DataFrame(new_rows)], ignore_index=True)
+            f_df.sort_values(['Timeguessr Day', 'Timeguessr Round']).to_csv(act_path, index=False)
 
-        def submit_player(p_name):
+            # A corrected year changes the time scores already saved for players.
+            changed = [r for r in range(1, 6) if r in saved_years and saved_years[r] != rows[r]["Year"]]
+            for p_name in ("Michael", "Sarah"):
+                if not (changed and p_state[p_name]['has_g']):
+                    continue
+                df_p = p_state[p_name]['df'].copy()
+                for r in changed:
+                    mask = (df_p['Timeguessr Day'] == timeguessr_day) & (df_p['Timeguessr Round'] == r)
+                    guess = df_p.loc[mask, f"{p_name} Time Guessed"].dropna()
+                    if guess.empty:
+                        continue
+                    year = rows[r]["Year"]
+                    score = calculate_time_score(int(guess.iloc[0]), year, selected_date)
+                    df_p.loc[mask, f"{p_name} Time Distance"] = abs(int(guess.iloc[0]) - year)
+                    for suffix in ("", " (Min)", " (Max)"):
+                        df_p.loc[mask, f"{p_name} Time Score{suffix}"] = score
+                    df_p.loc[mask, f"{p_name} Round Score"] = df_p.loc[mask, f"{p_name} Geography Score"] + score
+                df_p.to_csv(p_state[p_name]['csv'], index=False)
+
+        def write_player(p_name):
             st_state = p_state[p_name]
-            total_val = _to_float_generic(st_state['total_input'])
-            if total_val is None:
-                st.error(f"{p_name}: Missing Total Score"); return False
-            ts_val = int(round(total_val))
-
-            if abs(ts_val - st_state['comp_tot']) > 10:
-                st.error(f"{p_name}: Computed total ({int(st_state['comp_tot']):,}) differs from Total Score ({ts_val:,}) by more than 10 points.")
-                return False
+            ts_val = int(round(_number(st_state['total_input'])))
 
             new_rows = []
             for r in range(1, 6):
                 d = st_state['input'][r]
-                if not d['dist_raw'] or not d['year']:
-                    st.error(f"{p_name}: Round {r} incomplete"); return False
-                if not d['y_valid']:
-                    st.error(f"{p_name}: Round {r} invalid year"); return False
-                if d['dist_value'] is None or d['unit'] is None:
-                    st.error(f"{p_name}: Round {r}: Enter a distance with a unit (ft, mi, m, or km)"); return False
-                if d['dist_value'] < 0:
-                    st.error(f"{p_name}: Round {r} negative distance"); return False
-
                 act_y = actual_rounds_data.get(r, {}).get('year')
 
                 t_dist = np.nan
@@ -3399,7 +3499,7 @@ if not raw_data_all.empty:
                     "Timeguessr Round": int(r),
                     f"{p_name} Total Score": ts_val,
                     f"{p_name} Round Score": r_score,
-                    f"{p_name} Geography Distance": int(d['dist_m']),
+                    f"{p_name} Geography Distance": d['dist_m'] if d['dist_unchanged'] else int(d['dist_m']),
                     f"{p_name} Time Guessed": int(d['year_int']),
                     f"{p_name} Time Distance": t_dist,
                     f"{p_name} Geography Score": d['g_score'],
@@ -3410,84 +3510,61 @@ if not raw_data_all.empty:
                     f"{p_name} Time Score (Max)": t_score,
                 })
 
-            try:
-                df_out = st_state['df'][st_state['df']['Timeguessr Day'] != timeguessr_day]
-                df_out = pd.concat([df_out, pd.DataFrame(new_rows)], ignore_index=True)
-                df_out.sort_values(['Timeguessr Day', 'Timeguessr Round']).to_csv(st_state['csv'], index=False)
+            df_out = st_state['df'][st_state['df']['Timeguessr Day'] != timeguessr_day] if not st_state['df'].empty else st_state['df']
+            df_out = pd.concat([df_out, pd.DataFrame(new_rows)], ignore_index=True)
+            df_out.sort_values(['Timeguessr Day', 'Timeguessr Round']).to_csv(st_state['csv'], index=False)
 
-                update_averages_csv_entry(
-                    timeguessr_day, p_name,
-                    percentile=_to_float_generic(st_state['pct_in']),
-                    years=_to_float_generic(st_state['yrs_in']),
-                    location=_to_float_generic(st_state['loc_in']),
-                )
-                return True
-            except Exception as e:
-                st.error(f"{p_name}: Save failed: {e}")
-                return False
+            update_averages_csv_entry(
+                timeguessr_day, p_name,
+                percentile=_number(st_state['pct_in']),
+                years=_number(st_state['yrs_in']),
+                location=_number(st_state['loc_in']),
+            )
 
-        def submit_community():
+        def write_community():
             rounds_payload = {}
             for r in range(1, 6):
                 ci = community_round_input.get(r, {})
-                dval, dunit = parse_distance_input(ci.get('dist', ''), default_unit="mi")
-                geo_m = distance_to_meters(dval, dunit) if (dval is not None and dunit is not None) else None
+                # None leaves the stored distance as it is.
+                dist_text = '' if ci.get('dist_unchanged') else ci.get('dist', '')
+                dval, dunit = parse_distance_input(dist_text, default_unit="mi")
                 rounds_payload[r] = {
-                    'score': _to_float_generic(ci.get('score')),
-                    'time': _to_float_generic(ci.get('time')),
-                    'geo_m': geo_m,
+                    'score': _number(ci.get('score')),
+                    'time': _number(ci.get('time')),
+                    'geo_m': distance_to_meters(dval, dunit) if (dval is not None and dunit is not None) else None,
                 }
+            update_community_averages_csv_entry(
+                timeguessr_day,
+                average=_number(community_stats_input['avg']),
+                years_average=_number(community_stats_input['yrs']),
+                location_average=_number(community_stats_input['loc']),
+                rounds=rounds_payload,
+            )
 
-            avg_val = _to_float_generic(community_stats_input['avg'])
-            round_scores = [rounds_payload[r]['score'] for r in range(1, 6)]
-            round_sum = sum(s for s in round_scores if s is not None)
-
-            if avg_val is not None and all(s is not None for s in round_scores) and abs(round_sum - avg_val) > 10:
-                st.error(f"Community: Sum of round scores ({round_sum:,.0f}) differs from Average ({avg_val:,.0f}) by more than 10 points.")
-                return False
-
-            try:
-                update_community_averages_csv_entry(
-                    timeguessr_day,
-                    average=avg_val,
-                    years_average=_to_float_generic(community_stats_input['yrs']),
-                    location_average=_to_float_generic(community_stats_input['loc']),
-                    rounds=rounds_payload,
-                )
-                return True
-            except Exception as e:
-                st.error(f"Community: Save failed: {e}")
-                return False
-
-        # Eligible to submit only if this player actually went through the
-        # editable round-input path: either the global toggle is in Edit mode
-        # (always re-enterable there), or — the rare case where nothing exists
-        # for this day at all — they were shown input fields by default. A
-        # player just viewed as a "???" placeholder box (missing data on a day
-        # someone else already completed) has no populated round inputs to
-        # submit, and must switch to Edit to fill them in.
-        submit_players = [
-            p for p in ["Michael", "Sarah"]
-            if p_state[p]['edit'] or (date_rows.empty and not p_state[p]['has_g'])
-        ]
-
-        if edit_act or submit_players or edit_community:
-            st.markdown("---")
-            if st.button("Submit All", key=f"sub_all_{selected_date}", use_container_width=True):
-                any_success = False
-                if edit_act:
-                    if submit_actuals():
-                        any_success = True
-                for p_name in submit_players:
-                    if submit_player(p_name):
-                        any_success = True
-                if edit_community:
-                    if submit_community():
-                        any_success = True
-                if any_success:
-                    st.session_state[f"_exit_edit_page_{selected_date}"] = True
-                    st.success("Saved!")
-                    st.rerun()
+        for name, message_slot in save_clicks.items():
+            if name == "Actuals":
+                status, write = actuals_status(st.session_state.get("_act_rows", {})), write_actuals
+            elif name == "Community":
+                status, write = community_status(community_round_input, community_stats_input), write_community
+            else:
+                status, write = player_status(name), (lambda n=name: write_player(n))
+            _, touched, problems = status
+            with message_slot:
+                if not touched:
+                    st.warning("Nothing to save: no fields are filled in.")
+                    continue
+                if problems:
+                    st.error(f"{name} not saved: " + "; ".join(problems))
+                    continue
+                _SCORING_OVERRIDE = None
+                try:
+                    write()
+                except Exception as e:
+                    st.error(f"{name}: Save failed: {e}")
+                    continue
+            st.session_state[f"_entering_{selected_date}"] = True
+            st.session_state["_saved_msg"] = f"Saved: {name}"
+            st.rerun()
 
     # Momentum/forecast cards and the round-by-round recap all compare Michael
     # vs Sarah, so they stay hidden until both have actually played that day —
