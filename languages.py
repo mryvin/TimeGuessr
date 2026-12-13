@@ -1,12 +1,15 @@
 """What each place's signs look like, arranged as one tree.
 
 Every place is tagged with the written languages you would plausibly see on its
-signs. The tree groups them the way an English speaker playing TimeGuessr
-would tell them apart: first by writing system, then by languages that look
-alike on a sign. Relatedness only matters where it shows, so Polish sits with
-Czech under the Latin script, and Russian with Bulgarian under Cyrillic. A
-language seen in two scripts is two entries, like Mongolian in Cyrillic and in
-its traditional script.
+signs, its main one first. The map draws each place in its main language only,
+unless a node is picked, when it shows every place that uses that node.
+
+The tree groups languages the way a native English speaker would tell them
+apart on a sign, not by how they are related. Familiar ones (French, German,
+Greek) stand on their own; ones that look alike (Thai and Lao, Polish and
+Czech), or that are unfamiliar enough to blur together (Georgian, Armenian and
+Ethiopic), share a group. A language seen in two scripts is two entries, like
+Uzbek in Latin and in Cyrillic.
 
 English is its own top-level entry, as the language the players know best.
 The tree lets a page show any mix of levels: a set of "expanded" groups
@@ -28,28 +31,31 @@ Latin Script
       Catalan
       Galician
       Papiamento
-    French
-    Haitian Creole
-    Italian
-    Italian Regional
+    French & Creole
+      French
+      Haitian Creole
+    Italian & Regional
+      Italian
       Corsican
       Sardinian
       Friulian
       Romansh
     Romanian
   Germanic
-    German
-    Luxembourgish
-    Dutch
-    Afrikaans
-    Frisian
+    German & Luxembourgish
+      German
+      Luxembourgish
+    Dutch & Afrikaans
+      Dutch
+      Afrikaans
+      Frisian
     Nordic
       Swedish
       Norwegian
       Danish
       Icelandic
       Faroese
-  Central & Eastern Europe
+  Slavic in Latin
     Polish
     Czech & Slovak
       Czech
@@ -57,14 +63,14 @@ Latin Script
     Serbo-Croatian & Slovene
       Serbo-Croatian
       Slovene
-    Baltic
-      Latvian
-      Lithuanian
+  Finnic, Hungarian & Baltic
     Finnish & Estonian
       Finnish
       Estonian
     Hungarian
-    Albanian
+    Baltic
+      Latvian
+      Lithuanian
   Celtic
     Irish
     Scottish Gaelic
@@ -77,15 +83,17 @@ Latin Script
     Uzbek
     Kurdish (Latin)
   Other European
+    Albanian
     Maltese
     Basque
     Sami
     Greenlandic
-  Southeast Asia & Pacific
-    Vietnamese
+  Vietnamese
+  Austronesian
     Malay
     Filipino
     Tetum
+    Malagasy
     Polynesian
       Māori
       Samoan
@@ -97,100 +105,108 @@ Latin Script
     Sotho
     Swati
     Somali
-    Malagasy
 Cyrillic
-  Russian
-  Ukrainian
-  Belarusian
+  East Slavic
+    Russian
+    Ukrainian
+    Belarusian
   Balkan Cyrillic
     Serbo-Croatian (Cyrillic)
     Bulgarian
     Macedonian
-  Central Asian Cyrillic
-    Kazakh
-    Kyrgyz
-    Uzbek (Cyrillic)
-    Tajik
-  Mongolian
-  Russia's Republics
-    Volga
-      Tatar
-      Bashkir
-      Chuvash
-      Mari
-      Mordvin
-      Udmurt
-      Komi
-      Kalmyk
-    North Caucasus
-      Chechen
-      Ingush
-      Adyghe
-      Kabardian
-      Karachay-Balkar
-      Ossetian
-    Siberia
-      Yakut
-      Tuvan
-      Khakas
-      Altai
-      Buryat
+  Non-Slavic Cyrillic
+    Central Asia & Mongolia
+      Kazakh
+      Kyrgyz
+      Uzbek (Cyrillic)
+      Tajik
+      Mongolian
+    Russia's Republics
+      Volga
+        Tatar
+        Bashkir
+        Chuvash
+        Mari
+        Mordvin
+        Udmurt
+        Komi
+        Kalmyk
+      North Caucasus
+        Chechen
+        Ingush
+        Adyghe
+        Kabardian
+        Karachay-Balkar
+        Ossetian
+      Siberia
+        Yakut
+        Tuvan
+        Khakas
+        Altai
+        Buryat
 Greek
-Arabic Script
+Arabic & Lookalikes
   Arabic
-  Persian & Urdu
+  Persian, Urdu & Others
     Persian
     Pashto
     Urdu
     Kurdish
-  Uyghur
-  Malay (Jawi)
+    Uyghur
+    Malay (Jawi)
+  Dhivehi
 Hebrew Script
   Hebrew
   Yiddish
 South Asian Scripts
-  Devanagari
-    Hindi
-    Marathi
-    Nepali
-    Konkani
-  Bengali Script
-    Bengali
-    Assamese
-  Punjabi
-  Gujarati
-  Odia
-  South Indian
+  North Indian
+    Devanagari
+      Hindi
+      Marathi
+      Nepali
+      Konkani
+    Bengali Script
+      Bengali
+      Assamese
+    Punjabi
+    Gujarati
+  Rounded Southern
+    Odia
     Tamil
     Malayalam
     Kannada
     Telugu
-  Sinhala
-  Dhivehi
+    Sinhala
+  Himalayan
+    Tibetan
+    Dzongkha
 Southeast Asian Scripts
-  Thai
-  Lao
+  Thai & Lao
+    Thai
+    Lao
   Khmer
   Burmese
 East Asian
   Chinese
+    Chinese (Simplified)
+    Chinese (Traditional)
   Japanese
   Korean
-Georgian
-Armenian
-Ethiopic
-  Amharic
-  Tigrinya
-Tibetan Script
-  Tibetan
-  Dzongkha
-Mongolian (traditional)
-Berber
-Inuktitut
+Other Scripts
+  Caucasian
+    Georgian
+    Armenian
+  Ethiopic
+    Amharic
+    Tigrinya
+  Mongolian (traditional)
+  Berber
+  Inuktitut
 """
 
 # --- Places ------------------------------------------------------------------
-# (written languages, ISO3 codes), the main one on signs first.
+# (written languages, ISO3 codes), the main one on signs first. The first is the
+# one the map draws a place in, so it is what dominates signs there today.
 _PLACES = [
     ('English',
      'USA GBR AUS CAN JAM BHS BRB GUY TTO ATG DMA GRD KNA LCA VCT BLZ NGA GHA SLE '
@@ -210,7 +226,7 @@ _PLACES = [
     ('Maltese, English', 'MLT'),
     ('English, French', 'MUS VUT SYC'),
     ('English, Dutch', 'SXM'),
-    ('Filipino, English', 'PHL'),
+    ('English, Filipino', 'PHL'),
 
     ('Spanish',
      'ESP MEX COL ARG PER VEN CHL ECU GTM CUB BOL DOM HND PRY SLV NIC CRI PAN URY GNQ X1'),
@@ -232,7 +248,7 @@ _PLACES = [
     ('German', 'DEU AUT LIE'),
     ('Dutch', 'NLD SUR BEL'),
     ('Dutch, Papiamento', 'ABW CUW BES'),
-    ('Luxembourgish, French, German', 'LUX'),
+    ('French, German, Luxembourgish', 'LUX'),
     ('German, French, Italian', 'CHE'),
     ('Swedish', 'SWE'),
     ('Norwegian', 'NOR SJM BVT'),
@@ -256,29 +272,30 @@ _PLACES = [
     ('Serbo-Croatian (Cyrillic), Serbo-Croatian', 'SRB'),
     ('Albanian, Serbo-Croatian', 'XKX'),
     ('Russian', 'RUS'),
-    ('Belarusian, Russian', 'BLR'),
+    ('Russian, Belarusian', 'BLR'),
     ('Ukrainian', 'UKR'),
     ('Bulgarian', 'BGR'),
     ('Macedonian', 'MKD'),
     ('Greek', 'GRC'),
-    ('Greek, Turkish', 'CYP'),
+    ('Greek, English, Turkish', 'CYP'),
 
     ('Turkish', 'TUR'),
     ('Azerbaijani', 'AZE'),
     ('Turkmen', 'TKM'),
     ('Kazakh, Russian', 'KAZ'),
     ('Kyrgyz, Russian', 'KGZ'),
-    ('Uzbek, Uzbek (Cyrillic)', 'UZB'),
-    ('Tajik', 'TJK'),
-    ('Mongolian, Mongolian (traditional)', 'MNG'),
+    ('Uzbek, Uzbek (Cyrillic), Russian', 'UZB'),
+    ('Tajik, Russian', 'TJK'),
+    ('Mongolian', 'MNG'),
 
-    ('Arabic', 'EGY SDN IRQ SAU YEM SYR JOR LBY PSE OMN KWT MRT BHR'),
-    ('Arabic, English', 'ARE QAT'),
+    ('Arabic', 'SDN IRQ YEM SYR LBY PSE'),
+    ('Arabic, English', 'EGY JOR SAU OMN KWT BHR ARE QAT'),
+    ('Arabic, French', 'MRT'),
     ('Arabic, French', 'TUN LBN'),
-    ('Arabic, Berber, French', 'DZA MAR'),
+    ('Arabic, French, Berber', 'DZA MAR'),
     ('Somali, Arabic', 'SOM'),
     ('Hebrew, Arabic, English', 'ISR'),
-    ('Amharic', 'ETH'),
+    ('Amharic, English', 'ETH'),
     ('Tigrinya, Arabic', 'ERI'),
     ('Persian', 'IRN'),
     ('Persian, Pashto', 'AFG'),
@@ -292,15 +309,17 @@ _PLACES = [
     ('Dhivehi, English', 'MDV'),
     ('Thai', 'THA'),
     ('Lao', 'LAO'),
-    ('Khmer', 'KHM'),
+    ('Khmer, English', 'KHM'),
     ('Burmese', 'MMR'),
     ('Vietnamese', 'VNM'),
-    ('Malay', 'IDN MYS'),
+    ('Malay', 'IDN'),
+    ('Malay, English, Chinese (Simplified)', 'MYS'),
     ('Malay, Malay (Jawi)', 'BRN'),
-    ('Chinese', 'CHN TWN'),
-    ('Chinese, English', 'HKG'),
-    ('Chinese, Portuguese', 'MAC'),
-    ('English, Chinese, Malay, Tamil', 'SGP'),
+    ('Chinese (Simplified)', 'CHN'),
+    ('Chinese (Traditional)', 'TWN'),
+    ('Chinese (Traditional), English', 'HKG'),
+    ('Chinese (Traditional), Portuguese', 'MAC'),
+    ('English, Chinese (Simplified), Malay, Tamil', 'SGP'),
     ('Japanese', 'JPN'),
     ('Korean', 'KOR PRK'),
     ('Georgian', 'GEO'),
@@ -314,7 +333,7 @@ _REGIONS = {
     ('BEL', 'Brussels Capital Region'): 'French, Dutch',
     ('CAN', 'Quebec'): 'French',
     ('CAN', 'New Brunswick'): 'English, French',
-    ('CAN', 'Nunavut'): 'English, Inuktitut',
+    ('CAN', 'Nunavut'): 'Inuktitut, English, French',
     # Swiss cantons, by official language
     **{('CHE', canton): 'German' for canton in (
         'Aargau', 'Appenzell Ausserrhoden', 'Appenzell Innerrhoden', 'Basel-Landschaft',
@@ -347,18 +366,18 @@ _REGIONS = {
     ('RUS', 'Tatarstan'): 'Russian, Tatar',
     ('RUS', 'Tuva'): 'Russian, Tuvan',
     ('RUS', 'Udmurtia'): 'Russian, Udmurt',
-    ('CHN', 'Hong Kong'): 'Chinese, English',
-    ('CHN', 'Macau'): 'Chinese, Portuguese',
-    ('CHN', 'Macao'): 'Chinese, Portuguese',
-    ('CHN', 'Tibet'): 'Chinese, Tibetan',
-    ('CHN', 'Xizang Zizhiqu'): 'Chinese, Tibetan',
-    ('CHN', 'Xinjiang'): 'Chinese, Uyghur',
-    ('CHN', 'Xinjiang Uygur Zizhiqu'): 'Chinese, Uyghur',
-    ('CHN', 'Inner Mongolia'): 'Chinese, Mongolian (traditional)',
+    ('CHN', 'Hong Kong'): 'Chinese (Traditional), English',
+    ('CHN', 'Macau'): 'Chinese (Traditional), Portuguese',
+    ('CHN', 'Macao'): 'Chinese (Traditional), Portuguese',
+    ('CHN', 'Tibet'): 'Chinese (Simplified), Tibetan',
+    ('CHN', 'Xizang Zizhiqu'): 'Chinese (Simplified), Tibetan',
+    ('CHN', 'Xinjiang'): 'Chinese (Simplified), Uyghur',
+    ('CHN', 'Xinjiang Uygur Zizhiqu'): 'Chinese (Simplified), Uyghur',
+    ('CHN', 'Inner Mongolia'): 'Chinese (Simplified), Mongolian (traditional)',
     ('ESP', 'Catalonia'): 'Catalan, Spanish',
     ('ESP', 'Valencia'): 'Spanish, Catalan',
     ('ESP', 'Balearic Islands'): 'Catalan, Spanish',
-    ('ESP', 'Basque Country'): 'Spanish, Basque',
+    ('ESP', 'Basque Country'): 'Basque, Spanish',
     ('ESP', 'Navarre'): 'Spanish, Basque',
     ('ESP', 'Galicia'): 'Galician, Spanish',
     ('FRA', 'Brittany'): 'French, Breton',
@@ -426,7 +445,9 @@ _REGIONS = {
 class Tree:
     """One family tree: parent links and children in order."""
 
-    def __init__(self, text):
+    def __init__(self, text, sealed=()):
+        # Groups that can't be opened, because a branch would show too few rounds
+        self.sealed = frozenset(sealed)
         self.parent, self.children, self.roots = {}, {}, []
         stack = []                                    # (depth, name)
         for line in text.strip('\n').splitlines():
@@ -446,6 +467,9 @@ class Tree:
 
     def is_group(self, node):
         return bool(self.children.get(node))
+
+    def can_open(self, node):
+        return self.is_group(node) and node not in self.sealed
 
     def ancestors(self, node):
         """Parents of a node, nearest first."""
@@ -469,6 +493,15 @@ class Tree:
                 return node
         return leaf
 
+    def area_of(self, leaves_text, expanded, within=None):
+        """The one node a place is drawn as at this depth: its main language,
+        or with `within` (a set of leaves) its first language among them.
+        None when it uses none of them."""
+        for leaf in leaves_text.split(SEP):
+            if within is None or leaf in within:
+                return self.shown_as(leaf, expanded)
+        return None
+
     def categories(self, leaves_text, expanded):
         """A place's leaves (joined with SEP) as shown at this depth, in order."""
         if leaves_text == 'Other':
@@ -484,10 +517,63 @@ class Tree:
         """Opening a node needs every node above it open too."""
         out = set()
         for node in expanded:
-            if node in self.parent and self.is_group(node):
+            if node in self.parent and self.can_open(node):
                 out.add(node)
                 out.update(self.ancestors(node))
-        return frozenset(out)
+        # Nothing at or under a sealed group opens
+        return frozenset(n for n in out
+                         if not self.sealed.intersection([n, *self.ancestors(n)]))
+
+    def limited(self, rounds, minimum):
+        """This tree, rearranged so no node shown has fewer than `minimum` rounds.
+        `rounds(leaves)` gives how many rounds use any of a set of leaves.
+
+        Within each group, the branches with too few rounds go together into
+        "Other <group>", like Welsh and Scottish Gaelic in Other Celtic. If those
+        still come to too few, the smallest other branch joins them. And a group
+        that would show fewer than two branches, like Finnish & Estonian with
+        only Finnish big enough, is sealed: it can't be opened at all. Branches with
+        no rounds stay where they are, as they are never shown."""
+        lines, sealed = [], set()
+
+        def size(nodes):
+            return rounds(frozenset().union(*(self.leaves(n) for n in nodes)))
+
+        def emit(node, depth):
+            # Below a sealed group the structure is kept as it is
+            lines.append("  " * depth + node)
+            for kid in self.children[node]:
+                emit(kid, depth + 1)
+
+        def arrange(kids, depth, other_name):
+            played = [k for k in kids if size([k])]
+            small = [k for k in played if size([k]) < minimum]
+            big = sorted((k for k in played if k not in small), key=lambda k: size([k]))
+            if small and size(small) < minimum and big:
+                small.append(big.pop(0))
+            # Opening is only worth it if it shows at least two branches
+            if not big or len(big) + bool(small) < 2:
+                return False
+            for kid in kids:
+                if kid not in small:
+                    visit(kid, depth)
+            if small:
+                visit(other_name, depth, [k for k in kids if k in small])
+            return True
+
+        def visit(node, depth, kids=None):
+            kids = self.children[node] if kids is None else kids
+            lines.append("  " * depth + node)
+            if kids and not arrange(kids, depth + 1, f"Other {node}"):
+                sealed.add(node)
+                del lines[-1]
+                lines.append("  " * depth + node)
+                for kid in kids:
+                    emit(kid, depth + 1)
+
+        if not arrange(self.roots, 0, "Other Writing Systems"):
+            return self
+        return Tree("\n".join(lines), sealed)
 
 
 WRITTEN = Tree(WRITTEN_TREE)

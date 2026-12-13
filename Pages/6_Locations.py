@@ -26,11 +26,15 @@ COLORS = {'michael': '#221e8f', 'sarah': '#8a005c', 'neutral': '#696761'}
 # and a round counts in full for every category it lands in.
 LANG_SEP = SEP
 # One tree of written languages, grouped by how they look on signs
-TREES = {'Languages': WRITTEN}
+TREES = {'Languages': WRITTEN}          # rearranged by MIN_ROUNDS once the data is loaded
 LEAF_COLS = {'Languages': 'Lang_Leaves'}
-# A group is opened at first when at least two of its branches have this many
-# rounds, so the default depth follows where the games actually are
+# A group is opened at first when any of its branches has this many rounds,
+# so the default depth follows where the games actually are and a common
+# language is named for itself (France as "French", not "French & Creole")
 DEFAULT_SPLIT_MIN = 10
+# No node of the tree is ever shown with fewer rounds than this: smaller
+# languages go into an "Other ..." group, or their group can't be split
+MIN_ROUNDS = 5
 
 
 def count_nodes(tree, leaves):
@@ -54,19 +58,14 @@ def default_open(tree, leaves):
     opened = set()
     def walk(nodes):
         for node in nodes:
+            if not tree.can_open(node):
+                continue
             kids = tree.children[node]
-            if sum(counts.get(k, 0) >= DEFAULT_SPLIT_MIN for k in kids) >= 2:
+            if any(counts.get(k, 0) >= DEFAULT_SPLIT_MIN for k in kids):
                 opened.add(node)
                 walk(kids)
     walk(tree.roots)
     return frozenset(opened)
-
-
-def explode_languages(df):
-    """One row per category, so a place with several counts in full for each."""
-    return (df.assign(Language=df['Language'].str.split(LANG_SEP, regex=False))
-              .explode('Language')
-              .reset_index(drop=True))
 
 
 # --- Universal Territory to Parent Map ---
@@ -255,84 +254,6 @@ st.markdown("""
     [data-testid="stSidebar"] button[kind="secondary"]:hover * {
         color: #3a3935 !important;
     }
-    /* Group switch: pill chips */
-    .st-key-loc_group_bar button {
-        border-radius: 20px !important;
-        min-height: 0 !important;
-        padding: 2px 14px !important;
-    }
-    .st-key-loc_group_bar button[kind="primary"],
-    .st-key-loc_tree button[kind="primary"] {
-        background-color: #3a3935 !important;
-        border-color: #3a3935 !important;
-    }
-    .st-key-loc_group_bar button[kind="primary"] *,
-    .st-key-loc_tree button[kind="primary"] * { color: #eae8dc !important; }
-    .st-key-loc_group_bar button[kind="secondary"] {
-        background-color: #d9d7cc !important;
-        border-color: #d9d7cc !important;
-    }
-    .st-key-loc_group_bar button[kind="secondary"] * { color: #3a3935 !important; }
-
-    /* The language tree: an outline on a solid panel, rows touching so the
-       branch lines run on from one row to the next */
-    .st-key-loc_tree {
-        background-color: rgba(234, 232, 220, 0.94);
-        border-radius: 14px;
-        padding: 12px 16px;
-    }
-    .st-key-loc_tree [class*="st-key-loc_tree_fam_"] { margin-bottom: -4px; }
-    .st-key-loc_tree [class*="st-key-loc_tree_row_"] {
-        height: 28px;
-        min-height: 28px;
-        flex-wrap: nowrap;
-    }
-    .st-key-loc_tree [class*="st-key-loc_tree_row_"] > div { margin: 0 !important; }
-    .ltree { display: flex; height: 28px; }
-    .ltree span { position: relative; width: 22px; height: 28px; flex: none; }
-    .ltree .v::before, .ltree .t::before, .ltree .l::before {
-        content: ""; position: absolute; left: 10px; top: 0; bottom: 0;
-        border-left: 1.5px solid #8f8d85;
-    }
-    .ltree .l::before { bottom: 50%; }
-    .ltree .t::after, .ltree .l::after, .ltree .h::after {
-        content: ""; position: absolute; left: 10px; right: 0; top: 50%;
-        border-top: 1.5px solid #8f8d85;
-    }
-    .ltree .h::after { left: 0; right: 4px; }
-    /* Names: small pills, groups in bold */
-    .st-key-loc_tree [class*="st-key-loc_tree_p"] button {
-        border-radius: 20px !important;
-        min-height: 0 !important;
-        height: 24px !important;
-        padding: 0 10px !important;
-        white-space: nowrap;
-    }
-    .st-key-loc_tree [class*="st-key-loc_tree_p"] button p { font-size: 0.85rem !important; }
-    .st-key-loc_tree [class*="st-key-loc_tree_pg_"] button p { font-weight: 700 !important; }
-    .st-key-loc_tree button[kind="secondary"] {
-        background-color: #d9d7cc !important;
-        border-color: #d9d7cc !important;
-    }
-    .st-key-loc_tree button[kind="secondary"] * { color: #3a3935 !important; }
-    .st-key-loc_tree button[kind="secondary"]:hover { border-color: #8f8d85 !important; }
-    /* Open / close arrows: a small round knob where the branches meet */
-    .st-key-loc_tree [class*="st-key-loc_tree_x"] button {
-        width: 22px !important;
-        min-width: 22px !important;
-        height: 22px !important;
-        min-height: 0 !important;
-        padding: 0 !important;
-        border-radius: 50% !important;
-        background-color: #c8c6bb !important;
-        justify-content: center;
-    }
-    .st-key-loc_tree [class*="st-key-loc_tree_x"] button p {
-        font-size: 0.8rem !important;
-        line-height: 1 !important;
-        color: #3a3935 !important;
-    }
-    .st-key-loc_tree [class*="st-key-loc_tree_x"] button:hover { background-color: #b3b1a6 !important; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -522,7 +443,17 @@ def precompute_iso_merged(_gdf):
 _stats_mtime = os.path.getmtime("./Data/Timeguessr_Stats.csv") if os.path.exists("./Data/Timeguessr_Stats.csv") else 0
 data = load_data(_stats_mtime)
 # Taken from every round played, so it does not move with the date range
-DEFAULT_OPEN = {group: default_open(TREES[group], data[col]) for group, col in LEAF_COLS.items()}
+def _rounds_using(column):
+    """How many rounds ever played use any of a set of leaves, so the tree's
+    shape doesn't shift with the date range."""
+    sets = [(frozenset(t.split(LANG_SEP)), n)
+            for t, n in data[column].value_counts().items() if t != 'Other']
+    return lambda leaves: sum(n for s, n in sets if s & leaves)
+
+
+TREES = {group: TREES[group].limited(_rounds_using(col), MIN_ROUNDS) for group, col in LEAF_COLS.items()}
+DEFAULT_OPEN = {group: TREES[group].close(default_open(TREES[group], data[col]))
+                for group, col in LEAF_COLS.items()}
 # Every node with rounds ever, which decides the colours (stable over date ranges)
 ALL_COUNTS = {group: count_nodes(TREES[group], data[col]) for group, col in LEAF_COLS.items()}
 base_gdf, valid_map_names = load_map()
@@ -781,8 +712,6 @@ def calculate_stats(df, active_splits, view_mode, metric, score_mode):
     df_work = df.copy()
     if df_work.empty:
         return pd.DataFrame(columns=['Join_Key', 'Count'])
-    if view_mode == "Languages":
-        df_work = explode_languages(df_work)
     
     # 1. Determine Join Key
     def get_key(row):
@@ -1135,9 +1064,14 @@ with st.sidebar:
             
             filtered_data = filtered_data[~tbd_mask]
 
-        # Each round's languages as shown at the opened depth
-        shown = {x: tree.categories(x, open_nodes) for x in filtered_data[leaf_col].unique()}
+        # The tree counts every language a round's place uses
+        all_rounds = filtered_data
+        # The map and table count each round once: under its place's main
+        # language, or with a node picked, under its first language in that node
+        within = tree.leaves(picked_language) if picked_language != "All" else None
+        shown = {x: tree.area_of(x, open_nodes, within) for x in filtered_data[leaf_col].unique()}
         filtered_data = filtered_data.assign(Language=filtered_data[leaf_col].map(shown))
+        filtered_data = filtered_data[filtered_data['Language'].notna()]
 
     active_splits_frozen = frozenset(active_splits)
 
@@ -1169,137 +1103,113 @@ if tbd_display_list:
     st.info(f"**TBD Languages:** The following locations are excluded from the map/stats because their language is not yet categorized: {', '.join(sorted(list(set(tbd_display_list))))}")
 
 # --- Language tree ---
-# Drawn before the empty check so there is always a way to switch back.
-# The tree shows every node with rounds, at the depth the user has opened, as
-# an outline with branch lines. ▸ opens a group, ▾ closes it again, and a name
-# picks that node for the map. Opening a node opens everything above it, so its
-# relatives show at their own level.
+# Drawn before the empty check so there is always a way to switch back. The
+# tree (language_tree.js) shows every node with rounds, at the depth the user
+# has opened: each opened writing system is a card, each opened group a
+# labelled cluster of chips inside it. + opens a group, − merges it again, and
+# a name picks that node for the map. Opening a node opens everything above
+# it, so its relatives show at their own level.
+TREE_CSS = """
+.ltree { font-family: Poppins, Arial, sans-serif; color: #3a3935; font-size: 13px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+.presets { display: inline-flex; border-radius: 16px; overflow: hidden; background: #d9d7cc; }
+.presets button, .showing button { border: none; background: none; cursor: pointer; color: #3a3935;
+  font: 500 12px Poppins, Arial, sans-serif; padding: 5px 12px; }
+.presets button + button { border-left: 1px solid #c8c6bb; }
+.presets button:hover, .showing button:hover { background: #c8c6bb; }
+.find { border: 1px solid #c8c6bb; border-radius: 16px; padding: 4px 12px; width: 190px;
+  font: 12px Poppins, Arial, sans-serif; background: #f7f6f1; color: #3a3935; outline: none; }
+.find:focus { border-color: #8f8d85; }
+.showing { display: inline-flex; align-items: center; gap: 6px; background: #3a3935; color: #eae8dc;
+  border-radius: 16px; padding: 0 0 0 12px; font-size: 12px; }
+.showing button { color: #eae8dc; border-radius: 0 16px 16px 0; }
+.showing button:hover { background: #55534e; }
+.hint { margin-left: auto; font-size: 11px; color: #8f8d85; }
+.cards { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.card { flex: 1 1 auto; max-width: 100%; background: rgba(234,232,220,.94); border-radius: 12px;
+  padding: 6px 8px; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.card.loose { flex-grow: 0; }
+.label.head { font-size: 13px; font-weight: 700; padding-left: 4px; }
+.body { display: flex; flex-wrap: wrap; gap: 4px 5px; align-items: center; }
+.chip, .label { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px;
+  border-radius: 12px; cursor: pointer; white-space: nowrap; user-select: none; }
+.chip { background: #d9d7cc; }
+.chip:hover, .label:hover { box-shadow: inset 0 0 0 1.5px #8f8d85; }
+.chip.group { font-weight: 600; padding-right: 3px; }
+.chip i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.chip b, .label b { font-weight: 500; font-size: 11px; color: #8f8d85; }
+.chip.on, .label.on { background: #3a3935; color: #eae8dc; }
+.chip.on b, .label.on b { color: #c8c6bb; }
+.knob { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px;
+  border-radius: 50%; background: #c8c6bb; cursor: pointer; font-size: 13px; line-height: 1; flex: none; }
+.knob:hover { background: #b3b1a6; }
+.chip .knob { margin-left: 1px; }
+.cluster { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 5px; padding: 2px 4px 2px 2px;
+  border-radius: 14px; border: 1px dashed #b3b1a6; max-width: 100%; }
+.cluster.d0 { background: rgba(255,255,255,.35); }
+.cluster.d1 { background: rgba(217,215,204,.45); }
+.cluster > .label { font-weight: 700; font-size: 12px; padding: 0 6px 0 8px; }
+.cluster > .knob { margin-left: -4px; }
+"""
+TREE_HTML = '<div class="ltree"><div class="bar"></div><div class="cards"></div></div>'
+
+
 def _set_open(nodes):
     st.session_state[f'loc_open_{language_group}'] = tuple(tree.close(nodes))
-
-
-def _open(node):
-    _set_open(open_nodes | {node})
-
-
-def _close(node):
-    _set_open({n for n in open_nodes if n != node and node not in tree.ancestors(n)})
-
-
-def _pick(node):
-    current = st.session_state.get('loc_language_pick', 'All')
-    st.session_state['loc_language_pick'] = 'All' if node == current else node
-
-
-def _jump():
-    """Open the tree down to the chosen node, so it shows on its own."""
-    node = st.session_state.get('loc_tree_jump')
-    if node:
-        _set_open(open_nodes | set(tree.ancestors(node)))
-    st.session_state['loc_tree_jump'] = None
 
 
 def _path(node):
     return " › ".join(reversed(tree.ancestors(node)))
 
 
+def _tree_action():
+    """What a click in the tree asks for."""
+    action = (st.session_state.get("loc_tree_widget") or {}).get("action") or {}
+    kind, node = action.get("type"), action.get("node")
+    if kind == "pick":
+        current = st.session_state.get('loc_language_pick', 'All')
+        st.session_state['loc_language_pick'] = 'All' if node == current else node
+    elif kind == "open":
+        _set_open(open_nodes | {node})
+    elif kind == "close":
+        _set_open({n for n in open_nodes if n != node and node not in tree.ancestors(n)})
+    elif kind == "find":
+        # Opened down to the node, so it shows on its own
+        _set_open(open_nodes | set(tree.ancestors(node)))
+    elif kind == "preset":
+        _set_open({"default": DEFAULT_OPEN[language_group], "none": set(),
+                   "all": {n for n in tree.parent if tree.can_open(n)}}[node])
+
+
 if view_mode == "Languages":
-    node_counts = count_nodes(tree, filtered_data[leaf_col])
-    # The map's colours: each shown pill carries its own as a dot, so the tree
+    node_counts = count_nodes(tree, all_rounds[leaf_col])
+    # The map's colours: each shown chip carries its own as a dot, so the tree
     # is the map's key
     colours = node_colours(tree, open_nodes, ALL_COUNTS[language_group])
-    st.html("<style>" + "".join(
-        f'.st-key-loc_tree_p{"g" if tree.is_group(n) else "l"}_{tree.order[n]} button::before'
-        f'{{content:"";display:inline-block;flex:none;width:10px;height:10px;'
-        f'border-radius:50%;margin-right:6px;background:{colours[n]};}}'
-        for n in node_counts if n not in open_nodes) + "</style>")
-
-    def _rank(node):
-        return (-node_counts.get(node, 0), tree.order[node])
+    keep = {picked_language, *tree.ancestors(picked_language)} if picked_language != "All" else set()
 
     def _shown(nodes):
-        keep = set()
-        if picked_language != "All":
-            keep = {picked_language, *tree.ancestors(picked_language)}
-        return sorted((x for x in nodes if node_counts.get(x) or x in keep), key=_rank)
+        return sorted((x for x in nodes if node_counts.get(x) or x in keep),
+                      key=lambda x: (-node_counts.get(x, 0), tree.order[x]))
 
-    # Branch line pieces, one per level: │ carries on past, ├ branches off,
-    # └ is the last branch, ─ reaches over to a leaf's name, blank is a gap
-    _PIECES = {'│': 'v', '├': 't', '└': 'l', '─': 'h', ' ': 'b'}
-
-    def _row(node, lines):
-        i = tree.order[node]
-        group = tree.is_group(node)
-        if not group:
-            lines += '─' if lines else ' '
-        with st.container(key=f"loc_tree_row_{i}", horizontal=True, gap=None,
-                          vertical_alignment="center"):
-            if lines:
-                st.html('<div class="ltree">' + ''.join(
-                    f'<span class="{_PIECES[c]}"></span>' for c in lines) + '</div>',
-                        width=22 * len(lines))
-            if group:
-                is_open = node in open_nodes
-                st.button("▾" if is_open else "▸", key=f"loc_tree_x{'o' if is_open else 'c'}_{i}",
-                          type="tertiary",
-                          help=f"Merge {node} back together" if is_open else f"Split {node} up",
-                          on_click=_close if is_open else _open, args=(node,))
-            st.button(f"{node} · {node_counts.get(node, 0)}",
-                      key=f"loc_tree_p{'g' if group else 'l'}_{i}",
-                      help=_path(node) or None,
-                      type="primary" if node == picked_language else "secondary",
-                      on_click=_pick, args=(node,))
-
-    def _subtree(node, lines=''):
-        _row(node, lines)
-        if node in open_nodes:
-            # Below this node its own branch line carries on only if it has later siblings
-            carry = lines[:-1] + ('│' if lines.endswith('├') else ' ') if lines else ''
-            kids = _shown(tree.children[node])
-            for k, kid in enumerate(kids):
-                _subtree(kid, carry + ('└' if k == len(kids) - 1 else '├'))
-
-    def _height(node):
-        if node not in open_nodes:
-            return 1
-        return 1 + sum(_height(k) for k in _shown(tree.children[node]))
-
-    with st.container(key="loc_group_bar", horizontal=True, vertical_alignment="center"):
-        st.button("Default", key="loc_tree_default", on_click=_set_open,
-                  args=(DEFAULT_OPEN[language_group],),
-                  help=f"Open each group with at least two branches of {DEFAULT_SPLIT_MIN}+ rounds")
-        st.button("Top groups only", key="loc_tree_none", on_click=_set_open, args=(set(),),
-                  help="Merge everything back into its writing system")
-        st.button("Every language",
-                  key="loc_tree_all", help="Open every group",
-                  on_click=_set_open, args=({n for n in tree.parent if tree.is_group(n)},))
-        st.selectbox("Jump to", options=[n for n in tree.parent if node_counts.get(n)],
-                     index=None, key="loc_tree_jump", on_change=_jump,
-                     placeholder="Jump to…", label_visibility="collapsed", width=230,
-                     format_func=lambda n: f"{n}  ({_path(n)})" if tree.ancestors(n) else n)
-        if picked_language != "All":
-            st.button("Show all", key="loc_tree_all_pick", type="secondary",
-                      on_click=_pick, args=(picked_language,))
-
-    # Each family's tree goes whole into one column, the columns kept about even
+    tree_nodes = {}
+    def _add(node):
+        is_open = node in open_nodes
+        tree_nodes[node] = {"count": node_counts.get(node, 0), "colour": colours.get(node, NEUTRAL),
+                            "group": tree.can_open(node), "open": is_open, "path": _path(node),
+                            "kids": _shown(tree.children[node]) if is_open else []}
+        for kid in tree_nodes[node]["kids"]:
+            _add(kid)
     roots = _shown(tree.roots)
-    heights = [_height(r) for r in roots]
-    n_cols = min(4, len(roots)) or 1
-    columns = [[] for _ in range(n_cols)]
-    col, filled, left = 0, 0, sum(heights)
-    for root, h in zip(roots, heights):
-        # Move on once this column holds its share of what is left
-        if columns[col] and col < n_cols - 1 and filled + h > (left + filled) / (n_cols - col):
-            col, filled = col + 1, 0
-        columns[col].append(root)
-        filled += h
-        left -= h
-    with st.container(key="loc_tree"):
-        for col, col_roots in zip(st.columns(n_cols, gap="small"), columns):
-            with col:
-                for root in col_roots:
-                    with st.container(key=f"loc_tree_fam_{tree.order[root]}", gap=None):
-                        _subtree(root)
+    for root in roots:
+        _add(root)
+
+    st.components.v2.component("locations_language_tree", html=TREE_HTML, css=TREE_CSS,
+                               js=open("./language_tree.js", encoding="utf-8").read())(
+        key="loc_tree_widget", on_action_change=_tree_action,
+        data={"nodes": tree_nodes, "roots": roots, "picked": picked_language,
+              "find": [[n, _path(n)] for n in tree.parent if node_counts.get(n)],
+              "defaultHelp": f"Open each group with a branch of {DEFAULT_SPLIT_MIN}+ rounds"})
 
 if stats.empty:
     st.info("No rounds that you both played match these settings.")
@@ -1308,7 +1218,7 @@ if stats.empty:
 # --- Map Generation ---
 
 if not filtered_data.empty:
-    map_data = explode_languages(filtered_data) if view_mode == "Languages" else filtered_data.copy()
+    map_data = filtered_data.copy()
     map_data['Join_Key'] = map_data['ISO3'] 
     
     if active_splits:
@@ -1353,13 +1263,13 @@ if active_splits:
 active_subdivs_tuple = tuple(active_subdivs.items())
 
 # --- Language map ---
-# Places that use the same languages, at the depth opened in the
-# tree, are merged into one area with no borders inside it and named on the map.
-# A mixed place, like bilingual Bern, belongs to an area of its own: "German &
-# French". So every round falls in exactly one area, which is filled by the
-# sidebar's measure like the other views and outlined in its language colour
-# (a blend for a mixed area). Picking a node in the tree keeps only the areas
-# that use it; places where it has no rounds yet are outlined only.
+# Every place is drawn in one language, at the depth opened in the tree: its
+# main one, or with a node picked, its first language within that node. Places
+# drawn in the same language are merged into one area with no borders inside
+# it, named on the map, filled by the sidebar's measure like the other views
+# and outlined in the language's colour. So by default French-speaking Bern
+# is German, but picking French shows it. Places where the picked node has no
+# rounds yet are outlined only. Hovering dims the areas in other languages.
 @st.cache_data
 def country_short_names(isos):
     short = cc.convert(names=list(isos), to='name_short', not_found=None)
@@ -1367,23 +1277,7 @@ def country_short_names(isos):
 
 
 WORD = "language"
-
-
-def mix(hexes):
-    """The average of some colours, a little softened so a mixed area reads as
-    a blend rather than as another language."""
-    rgb = [[int(h[i:i + 2], 16) for i in (1, 3, 5)] for h in hexes]
-    avg = [sum(c[i] for c in rgb) / len(rgb) for i in range(3)]
-    if len(hexes) > 1:
-        grey = sum(avg) / 3
-        avg = [c + (grey - c) * 0.15 for c in avg]
-    return "#%02x%02x%02x" % tuple(round(c) for c in avg)
-
-
-def area_name(cats):
-    if len(cats) == 1:
-        return cats[0]
-    return " & ".join(cats) if len(cats) == 2 else ", ".join(cats[:-1]) + " & " + cats[-1]
+MAP_HEIGHT = 620
 
 
 def list_places(names, limit=10):
@@ -1401,8 +1295,8 @@ def selected_scores(df):
     return tuple(sum(df[f"{who} {p} Score"].fillna(0) for p in parts) for who in ("Michael", "Sarah"))
 
 
-def draw_language_map(fig):
-    """Adds the language map to `fig`."""
+def language_map():
+    """The language map's (shapes, dots, labels) for the D3 map."""
     places, regional, aliases = place_shapes(base_gdf, iso_gdf, language_group)
 
     def place_of(iso, sub):
@@ -1433,34 +1327,28 @@ def draw_language_map(fig):
     picked = picked_language != "All"
     wanted = tree.leaves(picked_language) if picked else None
 
-    # Each place drawn goes into the area for its set of categories
+    # Each place drawn goes into the area for its one language
     area_places, area_info = {}, {}
     for pid, (iso, region, leaves_text, _) in places.items():
-        leaves = leaves_text.split(LANG_SEP)
-        if leaves == ["Other"]:
+        if leaves_text == "Other":
             continue
         shown = bool(place_rounds.get(pid)) or (iso in regional and iso in played_isos)
-        if picked:
-            if wanted.isdisjoint(leaves):
-                continue
-        elif not shown:
+        cat = tree.area_of(leaves_text, open_nodes, wanted)
+        if cat is None or not (shown or picked):
             continue
-        cats = [tree.shown_as(l, open_nodes) for l in leaves]
-        key = (frozenset(cats), shown)
+        key = ((cat,), shown)
         area_places.setdefault(key, []).append(pid)
-        info = area_info.setdefault(key, {"leaves": set(), "games": 0, "m": 0, "s": 0, "main": {}})
-        info["leaves"].update(leaves)
+        info = area_info.setdefault(key, {"leaves": set(), "also": set(), "games": 0, "m": 0, "s": 0})
+        for leaf in leaves_text.split(LANG_SEP):
+            (info["leaves"] if tree.shown_as(leaf, open_nodes) == cat else info["also"]).add(leaf)
         info["games"] += place_rounds.get(pid, 0)
         pm, ps = place_points.get(pid, (0, 0))
         info["m"] += pm
         info["s"] += ps
-        # How much each category leads, to name the area's main one first
-        info["main"][cats[0]] = info["main"].get(cats[0], 0) + 1 + place_rounds.get(pid, 0)
     if not area_places:
-        return
+        return [], [], [], 1
 
-    groups = tuple(sorted(((tuple(sorted(k[0])), k[1]), tuple(sorted(v)))
-                          for k, v in area_places.items()))
+    groups = tuple(sorted((k, tuple(sorted(v))) for k, v in area_places.items()))
     shapes = merged_areas(places, language_group, groups)
     names = country_short_names(tuple(sorted({p[0] for p in places.values()})))
 
@@ -1486,8 +1374,7 @@ def draw_language_map(fig):
     items = []
     for key, pids in area_places.items():
         info = area_info[key]
-        cats = sorted(key[0], key=lambda c: (c == 'English', -info["main"].get(c, 0),
-                                             tree.order.get(c, 0)))
+        cat = key[0][0]
         n = info["games"]
         possible = n * MAX_POINTS
         values = {
@@ -1496,12 +1383,15 @@ def draw_language_map(fig):
             "Michael": info["m"] / possible if possible else 0,
             "Sarah": info["s"] / possible if possible else 0,
         }
-        title = area_name(cats)
-        inner = sorted(info["leaves"] - set(cats), key=lambda l: tree.order.get(l, 0))
-        lines = [f"<b>{title}</b>"]
+        by_order = lambda l: tree.order.get(l, 0)
+        inner = sorted(info["leaves"] - {cat}, key=by_order)
+        colour = colours.get(cat, NEUTRAL)
+        lines = [f'<span style="color:{colour}">●</span> <b>{cat}</b>']
         if inner:
             lines.append(f"{WORD.capitalize()}s: " + ", ".join(inner))
         lines.append(list_places(place_names(pids)))
+        if info["also"]:
+            lines.append("Also on signs: " + ", ".join(sorted(info["also"], key=by_order)))
         if not n:
             lines.append("No rounds yet")
         elif map_metric == "Count":
@@ -1513,33 +1403,28 @@ def draw_language_map(fig):
         else:
             got = info["m"] if map_metric == "Michael" else info["s"]
             lines.append(f"Accuracy: {values[map_metric]:.1%}<br>Score: {got:,.0f}/{possible:,.0f}")
-        items.append({"key": (tuple(sorted(key[0])), key[1]), "games": n,
+        items.append({"key": key, "games": n,
                       "z": values.get(map_metric, n),
-                      "border": mix([colours.get(c, NEUTRAL) for c in cats]),
-                      "title": title, "text": "<br>".join(lines), "pids": pids})
+                      "bands": [colour],
+                      # What the hover highlight matches: `langs` from the map,
+                      # `within` also from a group higher up the tree
+                      "langs": [cat],
+                      "within": [cat, *tree.ancestors(cat)],
+                      "title": cat, "text": "<br>".join(lines), "pids": pids})
 
     # Filled by the measure picked in the sidebar, like the other views; the
-    # outline keeps each area's language colour. Places without rounds are
+    # border carries each area's language colours. Places without rounds are
     # outlined only.
     played = [x for x in items if x["games"]]
-    scale, zmin, zmax, colorbar = metric_style(max([x["games"] for x in played], default=1))
-    for group, filled in ((played, True), ([x for x in items if not x["games"]], False)):
-        if not group:
-            continue
-        ids = [str(i) for i in range(len(group))]
-        common = dict(
-            geojson={"type": "FeatureCollection", "features": [
-                {"type": "Feature", "id": i, "properties": {}, "geometry": shapes[x["key"]][0]}
-                for i, x in zip(ids, group)]},
-            locations=ids, marker_line_color=[x["border"] for x in group], marker_line_width=2,
-            text=[x["text"] for x in group], hovertemplate="%{text}<extra></extra>")
-        if filled:
-            fig.add_trace(go.Choropleth(z=[x["z"] for x in group], colorscale=scale,
-                                        zmin=zmin, zmax=zmax, showscale=True, colorbar=colorbar,
-                                        **common))
-        else:
-            fig.add_trace(go.Choropleth(z=[0] * len(group), showscale=False,
-                                        colorscale=[[0, "#f7f6f1"], [1, "#f7f6f1"]], **common))
+    scale, zmin, zmax, _ = metric_style(max([x["games"] for x in played], default=1))
+
+    def fill_of(x):
+        return scale_colour(x["z"], scale, zmin, zmax) if x["games"] else hex_rgba("#f7f6f1")
+
+    features = [map_feature(shapes[x["key"]][0], fill_of(x), hex_rgba("#55534e"), 0.5, x["text"], x["bands"])
+                for x in items]
+    for feature, x in zip(features, items):
+        feature["properties"].update(langs=x["langs"], within=x["within"])
 
     # Microstates are too small to see, so each gets a dot, unless it borders
     # another place in its area (Liechtenstein inside the German area)
@@ -1550,15 +1435,8 @@ def draw_language_map(fig):
             spot = MICROSTATES.get(region) or MICROSTATES.get(names.get(iso) or iso)
             if spot and not any(shapely.dwithin(places[pid][3], places[other][3], 0.05)
                                 for other in x["pids"] if other != pid):
-                dots.append((spot, x))
-    if dots:
-        fig.add_trace(go.Scattergeo(
-            lat=[s[0] for s, _ in dots], lon=[s[1] for s, _ in dots],
-            mode='markers', showlegend=False,
-            marker=dict(size=8, color=[x["z"] if x["games"] else zmin for _, x in dots],
-                        colorscale=scale, cmin=zmin, cmax=zmax,
-                        line=dict(width=2, color=[x["border"] for _, x in dots])),
-            text=[x["text"] for _, x in dots], hovertemplate="%{text}<extra></extra>"))
+                dots.append(map_dot(spot, fill_of(x), hex_rgba("#55534e"), 0.5, x["text"], x["bands"]))
+                dots[-1].update(langs=x["langs"], within=x["within"])
 
     # Names on every piece big enough to hold one, biggest first, skipping any
     # that would run into a name already placed
@@ -1568,11 +1446,11 @@ def draw_language_map(fig):
             for lon, lat, area, width in shapes[x["key"]][1]:
                 labels.append((area, width, lon, lat, x))
     deg = 0.55 / 3.2       # degrees of longitude per point of font size, per letter
-    placed = []
-    lat_l, lon_l, text_l, size_l = [], [], [], []
+
+    placed, label_rows = [], []
     for area, width, lon, lat, x in sorted(labels, key=lambda t: -t[0]):
-        text = x["title"].replace(" & ", " &<br>") if len(x["title"]) > 14 else x["title"]
-        rows = text.split("<br>")
+        text = x["title"].replace(" & ", " &\n") if len(x["title"]) > 14 else x["title"]
+        rows = text.split("\n")
         letters = max(len(r) for r in rows)
         # As big as the area suggests, but no wider than the piece itself
         size = min(17, 9 + 2 * math.log2(area / 2.5), 1.25 * width / (letters * deg))
@@ -1583,14 +1461,9 @@ def draw_language_map(fig):
         if any(abs(lon - p[0]) < half_w + p[2] and abs(lat - p[1]) < half_h + p[3] for p in placed):
             continue
         placed.append((lon, lat, half_w, half_h))
-        lat_l.append(lat); lon_l.append(lon); text_l.append(text); size_l.append(size)
-    if text_l:
-        halo = ", ".join(f"{dx}px {dy}px 2px #fff" for dx in (-1, 1) for dy in (-1, 1))
-        fig.add_trace(go.Scattergeo(
-            lat=lat_l, lon=lon_l, mode='text', text=text_l, showlegend=False,
-            textfont=dict(size=size_l, color="#22211e", shadow=halo,
-                          family="Poppins, Arial, sans-serif", weight=600),
-            hoverinfo='skip'))
+        label_rows.append({"position": [lon, lat], "text": text, "size": size,
+                           "within": x["within"]})
+    return features, dots, label_rows, max([x["games"] for x in played], default=1)
 
 
 map_geojson = None
@@ -1606,96 +1479,147 @@ def metric_style(max_count):
         "Sarah": ([[0, "#ffe6f2"], [1, "#8a005c"]], 0.5, 1.0)
     }
     scale, zmin, zmax = scales.get(map_metric, scales["Count"])
-    legend_font = dict(color="#3a3935", family="Poppins, Arial, sans-serif")
-    colorbar = dict(orientation="h", x=0.5, xanchor="center", y=0, yanchor="top",
-                    len=0.45, thickness=14, tickfont=legend_font,
-                    bgcolor="rgba(234,232,220,0.9)")
+    ticks, labels = None, None
     if map_metric == "Comparison":
         legend_title = "Share of combined points"
-        colorbar.update(tickvals=[0.4, 0.45, 0.5, 0.55, 0.6],
-                        ticktext=["Sarah 60%+", "Sarah 55%", "Even", "Michael 55%", "Michael 60%+"])
+        ticks = [0.4, 0.45, 0.5, 0.55, 0.6]
+        labels = ["Sarah 60%+", "Sarah 55%", "Even", "Michael 55%", "Michael 60%+"]
     elif map_metric in ["Michael", "Sarah"]:
         legend_title = f"{map_metric} accuracy"
-        colorbar.update(tickvals=[0.5, 0.6, 0.7, 0.8, 0.9, 1.0],
-                        ticktext=["50% or less", "60%", "70%", "80%", "90%", "100%"])
+        ticks = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+        labels = ["50% or less", "60%", "70%", "80%", "90%", "100%"]
     else:
         legend_title = "Games played"
-    colorbar["title"] = dict(text=legend_title, side="top", font=legend_font)
-    return scale, zmin, zmax, colorbar
+        ticks = sorted({round(zmax * i / 4) for i in range(5)})
+        labels = [f"{t:,}" for t in ticks]
+    return scale, zmin, zmax, (legend_title, ticks, labels)
 
 
-fig = go.Figure()
+def hex_rgba(colour, alpha=255):
+    h = colour.lstrip('#')
+    if len(h) == 3:
+        h = ''.join(c * 2 for c in h)
+    return [int(h[i:i + 2], 16) for i in (0, 2, 4)] + [alpha]
+
+
+def scale_colour(z, scale, zmin, zmax):
+    """The colour of `z` on a [[position, hex], ...] scale, clamped to its ends."""
+    t = min(max((z - zmin) / ((zmax - zmin) or 1), 0), 1)
+    for (p0, c0), (p1, c1) in zip(scale, scale[1:]):
+        if t <= p1:
+            f = (t - p0) / (p1 - p0)
+            return [round(a + (b - a) * f) for a, b in zip(hex_rgba(c0), hex_rgba(c1))]
+    return hex_rgba(scale[-1][1])
+
+
+def map_feature(geometry, fill, line, width, tip, bands=()):
+    return {"type": "Feature", "geometry": geometry,
+            "properties": {"fill": fill, "line": line, "width": width, "tip": tip, "bands": list(bands)}}
+
+
+def map_dot(spot, fill, line, width, tip, bands=()):
+    """A marker at a (lat, lon) spot, for places too small to see."""
+    return {"position": [spot[1], spot[0]], "fill": fill, "line": line, "width": width, "tip": tip,
+            "bands": list(bands)}
+
+
+# The map itself is D3 (d3_map.js), with the legend drawn under it
+MAP_CSS = """
+.d3map { position: relative; font-family: Poppins, Arial, sans-serif; }
+.d3map svg { display: block; cursor: grab; touch-action: none; }
+.d3map svg:active { cursor: grabbing; }
+.sphere path { fill: #fff; }
+.land path { fill: #eeeeee; }
+.areas path { vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.areas path:hover { filter: brightness(1.12); }
+.bands, .names { pointer-events: none; }
+.bands use { fill: none; stroke-linejoin: round; }
+.names text { fill: #22211e; stroke: #fff; paint-order: stroke; font-weight: 600; text-anchor: middle; }
+.tip { display: none; position: absolute; pointer-events: none; z-index: 2; max-width: 360px;
+       padding: 8px 12px; border-radius: 4px; background: #f7f6f1; color: #22211e;
+       font-size: 13px; line-height: 1.45; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+.buttons { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+.buttons button { min-width: 30px; height: 30px; border: none; border-radius: 4px; cursor: pointer;
+                  background: #d9d7cc; color: #3a3935; font: 600 14px Poppins, Arial, sans-serif; }
+.buttons button:hover { background: #c8c6bb; }
+"""
+MAP_HTML = """<div class="d3map"><svg></svg><div class="tip"></div>
+<div class="buttons"><button class="in" title="Zoom in">+</button><button class="out" title="Zoom out">−</button>
+<button class="home" title="Reset the view">Reset</button></div><div class="legend"></div></div>"""
+
+
+def d3_map_component():
+    with open("./d3_map.js", encoding="utf-8") as f:
+        return st.components.v2.component("locations_d3_map", html=MAP_HTML, css=MAP_CSS, js=f.read())
+
+
+def legend_html(scale, zmin, zmax, legend):
+    title, ticks, labels = legend
+    stops = ", ".join(f"{c} {p:.0%}" for p, c in scale)
+    marks = "".join(
+        f'<span style="position:absolute;left:{(t - zmin) / ((zmax - zmin) or 1):.1%};'
+        f'transform:translateX(-50%);white-space:nowrap">{label}</span>'
+        for t, label in zip(ticks, labels))
+    return (f'<div style="width:50%;min-width:320px;margin:0 auto;padding:8px 40px;'
+            f'background:rgba(234,232,220,0.9);color:#3a3935;font-size:12px;'
+            f'font-family:Poppins,Arial,sans-serif">'
+            f'<div style="text-align:center">{title}</div>'
+            f'<div style="height:14px;background:linear-gradient(to right, {stops})"></div>'
+            f'<div style="position:relative;height:18px">{marks}</div></div>')
+
+
+features, dots, label_rows = [], [], []
+legend_max = 1
 
 if view_mode == "Languages" and base_gdf is not None:
-    draw_language_map(fig)
+    features, dots, label_rows, legend_max = language_map()
 elif map_geojson and not stats.empty:
-    scale, zmin, zmax, colorbar = metric_style(stats['Count'].max())
+    legend_max = stats['Count'].max()
+    scale, zmin, zmax, _ = metric_style(legend_max)
     z_col = "Michael Share Ratio" if map_metric == "Comparison" else (f"{map_metric} Accuracy" if map_metric in ["Michael", "Sarah"] else "Count")
-    
-    if map_metric == "Comparison":
-        stats['BorderColor'] = np.where(stats[z_col] > 0.5, "#221e8f", np.where(stats[z_col] < 0.5, "#8a005c", "#666666"))
-    else:
-        stats['BorderColor'] = "black"
 
-    stats['Score_Str'] = stats.apply(lambda r: f"{int(r['Michael Selected'])}/{int(r['Total Possible'])}" if map_metric=="Michael" else (f"{int(r['Sarah Selected'])}/{int(r['Total Possible'])}" if map_metric=="Sarah" else ""), axis=1)
+    def border_of(z):
+        if map_metric != "Comparison":
+            return "#000000"
+        return "#221e8f" if z > 0.5 else ("#8a005c" if z < 0.5 else "#666666")
 
-    hover_base = "<b>%{text}</b><br>"
-    if map_metric == "Count":
-        hover_t = hover_base + "Games: %{customdata[0]}<extra></extra>"
-        custom_cols = ['Count']
-    elif map_metric == "Comparison": 
-        hover_t = hover_base + "Michael Percent: %{customdata[2]:.1%}<br>Sarah Percent: %{customdata[3]:.1%}<br>Michael Points: %{customdata[0]:,.0f}<br>Sarah Points: %{customdata[1]:,.0f}<extra></extra>"
-        custom_cols = ['Michael Selected', 'Sarah Selected', 'Michael Share Ratio', 'Sarah Share Ratio']
-    else: 
-        hover_t = hover_base + "Accuracy: %{z:.1%}<br>Score: %{customdata[0]}<extra></extra>"
-        custom_cols = ['Score_Str']
+    def tip_of(r):
+        lines = [f"<b>{r['Hover_Name']}</b>"]
+        if map_metric == "Count":
+            lines.append(f"Games: {int(r['Count'])}")
+        elif map_metric == "Comparison":
+            lines.append(f"Michael Percent: {r['Michael Share Ratio']:.1%}<br>"
+                         f"Sarah Percent: {r['Sarah Share Ratio']:.1%}<br>"
+                         f"Michael Points: {r['Michael Selected']:,.0f}<br>"
+                         f"Sarah Points: {r['Sarah Selected']:,.0f}")
+        else:
+            lines.append(f"Accuracy: {r[z_col]:.1%}<br>"
+                         f"Score: {int(r[f'{map_metric} Selected'])}/{int(r['Total Possible'])}")
+        return "<br>".join(lines)
 
-    by_key = stats.set_index('Join_Key')
-    features = [f for f in map_geojson["features"] if f["properties"]["Dissolve_Key"] in by_key.index]
-    if features:
-        keys = [f["properties"]["Dissolve_Key"] for f in features]
-        rows = by_key.loc[keys]
-        fig.add_trace(go.Choropleth(
-            geojson={"type": "FeatureCollection", "features": features},
-            locations=keys, featureidkey="properties.Dissolve_Key",
-            z=rows[z_col], colorscale=scale, zmin=zmin, zmax=zmax,
-            showscale=True, colorbar=colorbar,
-            marker_line_color=rows['BorderColor'], marker_line_width=0.5,
-            text=rows['Hover_Name'], customdata=rows[custom_cols], hovertemplate=hover_t))
+    by_key = stats.set_index('Join_Key', drop=False)
+    for f in map_geojson["features"]:
+        key = f["properties"]["Dissolve_Key"]
+        if key not in by_key.index:
+            continue
+        r = by_key.loc[key]
+        features.append(map_feature(f["geometry"], scale_colour(r[z_col], scale, zmin, zmax),
+                                    hex_rgba(border_of(r[z_col])), 0.5, tip_of(r)))
 
-    # Fix: Check both Hover_Name (standard) and Join_Key (for split subdivisions with appended parent names)
-    ms_mask = stats['Hover_Name'].isin(MICROSTATES) | stats['Join_Key'].isin(MICROSTATES)
-    ms_df = stats[ms_mask].copy()
-    if not ms_df.empty:
-        def get_ms_coord(r):
-            if r['Hover_Name'] in MICROSTATES: return MICROSTATES[r['Hover_Name']]
-            if r['Join_Key'] in MICROSTATES: return MICROSTATES[r['Join_Key']]
-            return None
+    # Check both Hover_Name (standard) and Join_Key (for split subdivisions with appended parent names)
+    for _, r in stats.iterrows():
+        spot = MICROSTATES.get(r['Hover_Name']) or MICROSTATES.get(r['Join_Key'])
+        if spot:
+            dots.append(map_dot(spot, scale_colour(r[z_col], scale, zmin, zmax),
+                                hex_rgba(border_of(r[z_col])), 1, tip_of(r)))
 
-        coords = ms_df.apply(get_ms_coord, axis=1).tolist()
-        ms_custom = ms_df[custom_cols].copy()
-        ms_custom['z_val'] = ms_df[z_col]
-        z_idx = len(custom_cols)
-        hover_t_ms = hover_t.replace("%{z", f"%{{customdata[{z_idx}]")
-
-        fig.add_trace(go.Scattergeo(
-            lat=[x[0] for x in coords], lon=[x[1] for x in coords], mode='markers',
-            marker=dict(size=8, color=ms_df[z_col], colorscale=scale, cmin=zmin, cmax=zmax,
-                        line=dict(width=1, color=ms_df['BorderColor'])),
-            text=ms_df['Hover_Name'], customdata=ms_custom, hovertemplate=hover_t_ms,
-            showlegend=False
-        ))
-
-fig.update_layout(
-    geo=dict(showframe=False, showcoastlines=False, projection_type="robinson", 
-             bgcolor='rgba(0,0,0,0)', showocean=True, oceancolor="white", showland=True, landcolor="#eeeeee",
-             resolution=50, showcountries=False),
-    paper_bgcolor='rgba(0,0,0,0)',
-    plot_bgcolor='rgba(0,0,0,0)',
-    margin=dict(t=0, b=80, l=0, r=0), 
-    height=850
-)
-st.plotly_chart(fig, use_container_width=True)
+legend = ""
+if features:
+    scale, zmin, zmax, legend_parts = metric_style(legend_max)
+    legend = legend_html(scale, zmin, zmax, legend_parts)
+d3_map_component()(
+    key="loc_map", data={"features": features, "dots": dots, "labels": label_rows,
+                         "legend": legend, "height": MAP_HEIGHT})
 
 # --- Rolling appearance count (Count mode, region/continent views) ---
 if map_metric == "Count" and view_mode in ("UN Regions", "Continents") and not filtered_data.empty:
@@ -1788,8 +1712,9 @@ if map_metric == "Count" and view_mode in ("UN Regions", "Continents") and not f
 st.divider()
 st.subheader(f"Statistics by {'Language' if view_mode == 'Languages' else view_mode}")
 if view_mode == "Languages":
-    st.caption("A round in a place with more than one entry counts in full for each, "
-               "so the games column adds up to more than the rounds played.")
+    st.caption("Each round counts once, under its place's main language, or with a "
+               "language picked, under its first language in that pick. The tree's "
+               "counts include every language a place uses.")
 
 if not stats.empty:
     disp = stats.sort_values("Count", ascending=False).copy()
