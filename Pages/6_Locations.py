@@ -422,7 +422,10 @@ def load_map():
     target_file = "./Data/Custom_World_Map_New.json"
     if not os.path.exists(target_file): return None, set()
     try:
-        gdf = gpd.read_file(target_file)
+        # Parsed with json rather than gpd.read_file, which needs pyogrio's GDAL
+        # DLLs (blocked by Windows Smart App Control on some machines).
+        with open(target_file, encoding="utf-8") as f:
+            gdf = gpd.GeoDataFrame.from_features(json.load(f)["features"], crs="EPSG:4326")
         # make_valid(structure) preserves coordinates of already-valid geometries unlike
         # buffer(0) which rebuilds and perturbs shared edge coordinates even for valid polygons.
         # The structure method also always returns Polygon/MultiPolygon (no GeometryCollections).
@@ -509,13 +512,19 @@ def load_map():
         st.error(f"Map error: {e}"); return None, set()
 
 def _safe_union(geoms):
-    """Merge geometries using unary_union with guaranteed crash protection.
-    make_valid(structure) in load_map() ensures inputs are valid; this handles any edge cases."""
+    """Merge geometries, using the much faster coverage_union_all where the inputs
+    share edges cleanly and falling back to unary_union where they don't."""
     arr = geoms.values if hasattr(geoms, 'values') else np.asarray(list(geoms))
     if len(arr) == 0:
         return None
     if len(arr) == 1:
         return arr[0]
+    try:
+        result = shapely.coverage_union_all(arr)
+        if result.is_valid:
+            return result
+    except Exception:
+        pass
     try:
         result = unary_union(arr.tolist())
         return result if result.is_valid else result.buffer(0)
@@ -526,7 +535,7 @@ def _safe_union(geoms):
 @st.cache_resource
 def precompute_iso_merged(_gdf):
     """Pre-merge each country's subdivision polygons into one shape per ISO3 (runs once at startup).
-    Uses coverage_union_all for crack-free merging of topologically-consistent mapshaper output."""
+    Merging is crack-free for topologically-consistent mapshaper output (see _safe_union)."""
     if _gdf is None: return None
     cols = [c for c in ['ISO3', 'Continent', 'UN_Region', 'Language', 'geometry'] if c in _gdf.columns]
     sub = _gdf[cols].copy()
@@ -587,14 +596,6 @@ for _iso in sorted(_splittable_isos - set(SPLIT_CONFIG.keys())):
     split_options[_EXTRA_NAMES.get(_iso, _iso)] = _iso
 
 # --- Geometry Functions ---
-
-@st.cache_data
-def get_background_layer(_gdf):
-    """Creates a single unified shape for the whole world."""
-    if _gdf is None: return None
-    _gdf['World_Group'] = 1
-    bg_gdf = _gdf.dissolve(by='World_Group', as_index=False)
-    return json.loads(bg_gdf.to_json())
 
 @st.cache_data
 def generate_dynamic_map_layer(_gdf, _iso_gdf, active_iso_tuple, active_splits, active_subdivs_tuple, view_mode):
@@ -683,6 +684,8 @@ def generate_dynamic_map_layer(_gdf, _iso_gdf, active_iso_tuple, active_splits, 
     geom_groups = work_gdf.groupby('Dissolve_Key')['geometry'].agg(_safe_union).reset_index()
     dissolved = gpd.GeoDataFrame(geom_groups, geometry='geometry', crs=work_gdf.crs)
     dissolved['geometry'] = dissolved['geometry'].simplify(tolerance=0.005, preserve_topology=True)
+    # 3 decimals is ~100 m: invisible at world zoom, and much less to send to the browser
+    dissolved['geometry'] = shapely.transform(dissolved['geometry'].values, lambda c: np.round(c, 3))
     return json.loads(dissolved.to_json())
 
 # --- Stats Calculation ---
@@ -952,6 +955,32 @@ def create_styled_table(df):
     html += "</tbody></table>"
     return html
 
+@st.fragment
+def render_table(final_df, disp, coverage_col_name, def_sort_col, def_sort_idx):
+    """Sort controls plus table. As a fragment, changing the sort reruns only this,
+    not the whole page and map."""
+    col_opts = list(final_df.columns)
+    try: idx_col = col_opts.index(def_sort_col)
+    except: idx_col = 0
+
+    sort_c1, sort_c2 = st.columns([3, 1])
+    with sort_c1:
+        sort_col = st.selectbox("Sort By", options=col_opts, index=idx_col)
+    with sort_c2:
+        sort_dir = st.selectbox("Order", options=["Descending", "Ascending"], index=def_sort_idx)
+    
+    ascending = sort_dir == "Ascending"
+    if coverage_col_name and sort_col == coverage_col_name and '_coverage_pct' in disp.columns:
+        final_df = (
+            final_df.assign(_sort_pct=disp['_coverage_pct'])
+            .sort_values(by='_sort_pct', ascending=ascending)
+            .drop(columns='_sort_pct')
+        )
+    else:
+        final_df = final_df.sort_values(by=sort_col, ascending=ascending)
+
+    st.markdown(create_styled_table(final_df), unsafe_allow_html=True)
+
 # --- Sidebar ---
 tbd_display_list = []
 
@@ -1145,16 +1174,8 @@ if active_splits:
 active_subdivs_tuple = tuple(active_subdivs.items())
 
 map_geojson = generate_dynamic_map_layer(base_gdf, iso_gdf, active_iso_tuple, active_splits_frozen, active_subdivs_tuple, view_mode)
-bg_geojson = get_background_layer(base_gdf)
 
 fig = go.Figure()
-
-if bg_geojson:
-    fig.add_trace(go.Choropleth(
-        geojson=bg_geojson, locations=[1], z=[1], featureidkey="properties.World_Group",
-        colorscale=[[0, "#eeeeee"], [1, "#eeeeee"]], showscale=False,
-        marker_line_color="white", marker_line_width=0.1, hoverinfo='skip'
-    ))
 
 if map_geojson and not stats.empty:
     max_val = stats['Count'].max() if map_metric != "Comparison" else 0.6
@@ -1199,9 +1220,14 @@ if map_geojson and not stats.empty:
         hover_t = hover_base + "Accuracy: %{z:.1%}<br>Score: %{customdata[0]}<extra></extra>"
         custom_cols = ['Score_Str']
 
+    def features_for(keys):
+        keys = set(keys)
+        return {"type": "FeatureCollection",
+                "features": [f for f in map_geojson["features"] if f["properties"]["Dissolve_Key"] in keys]}
+
     if not stats_shared.empty:
         fig.add_trace(go.Choropleth(
-            geojson=map_geojson, locations=stats_shared['Join_Key'], z=stats_shared[z_col],
+            geojson=features_for(stats_shared['Join_Key']), locations=stats_shared['Join_Key'], z=stats_shared[z_col],
             featureidkey="properties.Dissolve_Key", colorscale=scale, zmin=zmin, zmax=zmax,
             marker_line_color=stats_shared['BorderColor'], marker_line_width=stats_shared['BorderWidth'],
             text=stats_shared['Hover_Name'], customdata=stats_shared[custom_cols],
@@ -1210,7 +1236,7 @@ if map_geojson and not stats.empty:
 
     if not stats_exclusive.empty and map_metric == "Count":
         fig.add_trace(go.Choropleth(
-            geojson=map_geojson, locations=stats_exclusive['Join_Key'],
+            geojson=features_for(stats_exclusive['Join_Key']), locations=stats_exclusive['Join_Key'],
             featureidkey="properties.Dissolve_Key", 
             colorscale=[[0, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0)']], 
             marker_line_color=stats_exclusive['BorderColor'], marker_line_width=stats_exclusive['BorderWidth'],
@@ -1302,7 +1328,8 @@ if map_geojson and not stats.empty:
 
 fig.update_layout(
     geo=dict(showframe=False, showcoastlines=False, projection_type="robinson", 
-             bgcolor='rgba(0,0,0,0)', showocean=True, oceancolor="white", showland=True, landcolor="white"),
+             bgcolor='rgba(0,0,0,0)', showocean=True, oceancolor="white", showland=True, landcolor="#eeeeee",
+             resolution=50, showcountries=False),
     paper_bgcolor='rgba(0,0,0,0)',
     plot_bgcolor='rgba(0,0,0,0)',
     margin=dict(t=0, b=0, l=0, r=0), 
@@ -1562,24 +1589,4 @@ if not stats.empty:
         
     final_df = disp[cols].rename(columns={'Hover_Name': 'Location'})
     
-    col_opts = list(final_df.columns)
-    try: idx_col = col_opts.index(def_sort_col)
-    except: idx_col = 0
-
-    sort_c1, sort_c2 = st.columns([3, 1])
-    with sort_c1:
-        sort_col = st.selectbox("Sort By", options=col_opts, index=idx_col)
-    with sort_c2:
-        sort_dir = st.selectbox("Order", options=["Descending", "Ascending"], index=def_sort_idx)
-    
-    ascending = sort_dir == "Ascending"
-    if coverage_col_name and sort_col == coverage_col_name and '_coverage_pct' in disp.columns:
-        final_df = (
-            final_df.assign(_sort_pct=disp['_coverage_pct'])
-            .sort_values(by='_sort_pct', ascending=ascending)
-            .drop(columns='_sort_pct')
-        )
-    else:
-        final_df = final_df.sort_values(by=sort_col, ascending=ascending)
-
-    st.markdown(create_styled_table(final_df), unsafe_allow_html=True)
+    render_table(final_df, disp, coverage_col_name, def_sort_col, def_sort_idx)
