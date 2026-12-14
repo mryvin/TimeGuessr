@@ -9,6 +9,7 @@ import json
 import re
 import country_converter as coco
 from streamlit.components.v1 import html as components_html
+import data_sync
 
 # --- Configuration ---
 st.set_page_config(page_title="The Daily Guessr", layout="wide")
@@ -3572,12 +3573,19 @@ if not raw_data_all.empty:
                     continue
                 _SCORING_OVERRIDE = None
                 try:
-                    write()
+                    with data_sync.lock:
+                        write()
+                        if data_sync.enabled():
+                            score_update()  # fill derived columns before uploading
+                        synced, sync_note = data_sync.push(f"{name}: day {timeguessr_day}")
                 except Exception as e:
                     st.error(f"{name}: Save failed: {e}")
                     continue
+                if not synced:
+                    st.error(f"{name} not saved. {sync_note}")
+                    continue
             st.session_state[f"_entering_{selected_date}"] = True
-            st.session_state["_saved_msg"] = f"Saved: {name}"
+            st.session_state["_saved_msg"] = f"Saved: {name}{sync_note}"
             st.rerun()
 
     # Momentum/forecast cards and the round-by-round recap all compare Michael

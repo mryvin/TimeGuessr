@@ -205,3 +205,8 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# GitHub data sync
+.streamlit/secrets.toml
+Data/.sync_state.json
+Data/unsynced_backup/

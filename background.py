@@ -4,6 +4,7 @@ import base64
 import io
 import streamlit as st
 from PIL import Image
+import data_sync
 
 _IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
 
@@ -57,6 +58,10 @@ def mark_page_active(page_file):
     version or how the page script happens to be executed — the previous
     frame-introspection approach was found to silently break under some
     environments, leaving the page-switch signal permanently False."""
+    # Every page calls this before reading data, so sync from GitHub here.
+    warning = data_sync.pull()
+    if warning:
+        st.warning(warning)
     page_key = _page_key(page_file)
     state_key = "_active_page_key"
     prev = st.session_state.get(state_key)
