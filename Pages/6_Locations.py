@@ -1295,6 +1295,16 @@ def selected_scores(df):
     return tuple(sum(df[f"{who} {p} Score"].fillna(0) for p in parts) for who in ("Michael", "Sarah"))
 
 
+def control_colour(michael, sarah):
+    """In compare mode, a border is the solid colour of whoever has more points
+    in the place, and gray only when they are even."""
+    if michael > sarah:
+        return "#221e8f"
+    if sarah > michael:
+        return "#8a005c"
+    return "#55534e"
+
+
 def language_map():
     """The language map's (shapes, dots, labels) for the D3 map."""
     places, regional, aliases = place_shapes(base_gdf, iso_gdf, language_group)
@@ -1405,7 +1415,7 @@ def language_map():
             lines.append(f"Accuracy: {values[map_metric]:.1%}<br>Score: {got:,.0f}/{possible:,.0f}")
         items.append({"key": key, "games": n,
                       "z": values.get(map_metric, n),
-                      "bands": [colour],
+                      "bands": [control_colour(info["m"], info["s"]) if map_metric == "Comparison" else colour],
                       # What the hover highlight matches: `langs` from the map,
                       # `within` also from a group higher up the tree
                       "langs": [cat],
@@ -1413,8 +1423,8 @@ def language_map():
                       "title": cat, "text": "<br>".join(lines), "pids": pids})
 
     # Filled by the measure picked in the sidebar, like the other views; the
-    # border carries each area's language colours. Places without rounds are
-    # outlined only.
+    # border carries each area's language colours, or in compare mode the
+    # colour of whoever controls it. Places without rounds are outlined only.
     played = [x for x in items if x["games"]]
     scale, zmin, zmax, _ = metric_style(max([x["games"] for x in played], default=1))
 
@@ -1622,21 +1632,27 @@ elif map_geojson and not stats.empty:
                          f"Score: {int(r[f'{map_metric} Selected'])}/{int(r['Total Possible'])}")
         return "<br>".join(lines)
 
+    def border_of(r):
+        if map_metric == "Comparison":
+            return control_colour(r["Michael Selected"], r["Sarah Selected"])
+        return BORDER_COLOUR
+
     by_key = stats.set_index('Join_Key', drop=False)
     for f in map_geojson["features"]:
         key = f["properties"]["Dissolve_Key"]
         if key not in by_key.index:
             continue
         r = by_key.loc[key]
+        border = border_of(r)
         features.append(map_feature(f["geometry"], scale_colour(r[z_col], scale, zmin, zmax),
-                                    no_line, 0, tip_of(r), [BORDER_COLOUR], BORDER_WIDTH))
+                                    no_line, 0, tip_of(r), [border], BORDER_WIDTH))
 
     # Check both Hover_Name (standard) and Join_Key (for split subdivisions with appended parent names)
     for _, r in stats.iterrows():
         spot = MICROSTATES.get(r['Hover_Name']) or MICROSTATES.get(r['Join_Key'])
         if spot:
             dots.append(map_dot(spot, scale_colour(r[z_col], scale, zmin, zmax),
-                                hex_rgba(BORDER_COLOUR), 1.5, tip_of(r)))
+                                hex_rgba(border_of(r)), 1.5, tip_of(r)))
 
 legend = ""
 if features:
