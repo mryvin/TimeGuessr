@@ -333,7 +333,7 @@ def calculate_ev_timeline(df_json, score_mode):
     """
     Returns a DataFrame with columns:
         Date, michael_votes, sarah_votes, tied_votes, third_votes, total_votes
-    one row per unique date on which the EV tally changes.
+    one row per unique date on which the EV tally or state counts change.
 
     Strategy: replay rows chronologically, maintaining per-state running
     score totals; after every new date boundary, recompute state winners
@@ -406,7 +406,7 @@ def calculate_ev_timeline(df_json, score_mode):
         return ev
 
     rows = []
-    prev_ev = None
+    prev_standings = None
 
     total_rounds = 0
 
@@ -445,12 +445,12 @@ def calculate_ev_timeline(df_json, score_mode):
         current_ev = tally()
         current_threshold = 270
 
-        if current_ev != prev_ev:
-            _sc = count_states()
+        _sc = count_states()
+        if (current_ev, _sc) != prev_standings:
             rows.append({'Date': date, **current_ev, 'threshold': current_threshold, 'round_num': total_rounds,
                          'm_states': _sc['michael'], 's_states': _sc['sarah'],
                          'tied_states': _sc['tied'], 'third_states': _sc['third']})
-            prev_ev = current_ev.copy()
+            prev_standings = (current_ev, _sc)
 
     if not rows:
         return pd.DataFrame(columns=['Date', 'michael', 'sarah', 'tied', 'third', 'threshold', 'round_num',
@@ -1532,7 +1532,7 @@ if not timeline.empty and len(timeline) > 1:
     def _oi(key, label, color, weight=600):
         d = _office[key]
         return (f'<span style="color:{color};font-weight:{weight};">'
-                f'{label} {d:,} days ({d / _tot_office * 100:.1f}%)</span>')
+                f'{label} {d:,} rounds ({d / _tot_office * 100:.1f}%)</span>')
 
     _dot = '<span style="color:#c8c3bc;">·</span>'
     st.markdown(
@@ -1555,21 +1555,12 @@ else:
 # ──────────────────────────────────────────────────────────────────────────────
 st.markdown('<div class="section-header">State Results</div>', unsafe_allow_html=True)
 
-tc1, tc2 = st.columns([2, 2])
+tc1, _ = st.columns([2, 2])
 with tc1:
-    filter_winner = st.selectbox(
-        "Filter by outcome",
-        ["All", "Michael", "Sarah", "Tied", "Not Played"],
-    )
-with tc2:
     sort_opts = [f"{vote_label} ↓", "State Name", "Michael Score ↓", "Sarah Score ↓", "Score Difference ↓"]
     sort_by = st.selectbox("Sort by", sort_opts)
 
 disp = state_results.copy()
-w_map = {"Michael": "michael", "Sarah": "sarah", "Tied": "tied", "Not Played": "third"}
-if filter_winner != "All":
-    disp = disp[disp['Winner'] == w_map[filter_winner]]
-
 if sort_by == "State Name":
     disp = disp.sort_values("State")
 elif sort_by == "Michael Score ↓":
