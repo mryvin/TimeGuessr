@@ -86,13 +86,11 @@ def kicker(text):
 # --------------------------------------------------------------------------
 def s_intro(S):
     unit = "month" if S["kind"] == "month" else "year"
-    badge = f'<div class="r badge">In progress · through {dt(S["last"])}</div>' if S["in_progress"] else ""
     title = S["label"] if S["kind"] == "month" else f'{S["label"]}'
     return slide("t-ink", f"""
         {kicker("TimeGuessr Wrapped" if S["kind"] == "month" else "The Year in Review")}
         <h1 class="r mega">{esc(title)}</h1>
         <div class="r lead">{count(S["n_days"])} days together · {count(S["n_rounds"])} rounds</div>
-        {badge}
         <div class="r hint">Your {unit}, in {"a few" if unit == "month" else "a lot of"} slides. Tap or press → to start.</div>
     """, "intro")
 
@@ -420,7 +418,7 @@ def s_outro(S):
     return slide(theme_for(v["winner"]), f"""
         {kicker("That's a wrap")}
         <div class="r summary">
-          <div class="sum-label">{esc(S["label"])}{" · in progress" if S["in_progress"] else ""}</div>
+          <div class="sum-label">{esc(S["label"])}</div>
           <div class="sum-champ">{champ}</div>
           {"".join(lines)}
         </div>
@@ -588,7 +586,6 @@ h2 { font-size: 34px; }
 .muted { opacity: .7; }
 .small { font-size: 13px; }
 .hint { margin-top: 40px; font-size: 14px; opacity: .65; }
-.badge { display: inline-block; margin-top: 12px; padding: 4px 14px; border-radius: 20px; background: var(--acc); color: #fff; font-size: 13px; font-weight: 700; }
 .line { font-size: 16px; margin: 8px 0; }
 .num { font-weight: 900; letter-spacing: -1px; line-height: 1.05; }
 .num.xl { font-size: 58px; } .num.lg { font-size: 40px; } .num.md { font-size: 24px; }

@@ -1,4 +1,4 @@
-"""Stats engine for the Wrapped (Awards) page.
+"""Stats engine for the Wrapped page.
 
 Everything here is pure pandas: load the round-level data once, keep only
 days both players played, then `period_stats()` turns any date range (a
@@ -513,16 +513,15 @@ def fmt_dist(m):
     return f"{mi:,.1f} mi" if mi < 10 else f"{mi:,.0f} mi"
 
 
-def period_stats(rounds, days, kind, key, iso2_of, lang_of, today=None):
+def period_stats(rounds, days, kind, key, iso2_of, lang_of):
     start, end = period_bounds(kind, key)
     pdays = days[(days["Date"] >= start) & (days["Date"] <= end)].reset_index(drop=True)
     if pdays.empty:
         return None
     prounds = rounds[(rounds["Date"] >= start) & (rounds["Date"] <= end)]
-    today = pd.Timestamp(today or pd.Timestamp.now()).normalize()
     label = key.strftime("%B %Y") if kind == "month" else str(key)
 
-    S = {"kind": kind, "label": label, "in_progress": today <= end,
+    S = {"kind": kind, "label": label,
          "n_days": len(pdays), "n_rounds": len(prounds),
          "first": pdays["Date"].min(), "last": pdays["Date"].max(),
          "detailed_days": int(pdays["Detailed"].sum())}
