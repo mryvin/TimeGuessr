@@ -205,6 +205,12 @@ st.markdown(
         .activity-table tr:hover td {
             background-color: #eaeaea !important;
         }
+        .activity-table tr.day-row td {
+            background-color: #ececec;
+            border-top: 2px solid #d4d4d4;
+            font-weight: 600;
+            color: #333;
+        }
         .loc-city {
             font-weight: 600;
             color: #333;
@@ -222,6 +228,7 @@ st.markdown(
         }
         .score-m { color: #221e8f; }
         .score-s { color: #8a005c; }
+        .score-c { color: #495057; }
 
         /* Scrollbar Styling for Activity Log */
         .activity-table-container::-webkit-scrollbar {
@@ -661,57 +668,54 @@ try:
     st.markdown("<br>", unsafe_allow_html=True)
     st.markdown("## Recent Activity Log")
 
-    display_data = data.iloc[::-1]
+    def fmt_score(val):
+        return f"{int(val):,}" if pd.notna(val) else "-"
 
-    # Generate Table Rows with Alternating Date Shading
+    # One header row per day (with daily totals), followed by its rounds.
+    # Days run newest first; rounds within a day run 1 to 5.
     table_rows = ""
-    last_date = None
-    is_shaded = True # Start with True so the first toggle makes it False (White)
+    display_data = data.sort_values(["Date", "Timeguessr Round"], ascending=[False, True])
 
-    for _, row in display_data.iterrows():
-        # Track date changes for shading
-        current_date = row['Date']
-        if current_date != last_date:
-            is_shaded = not is_shaded
-            last_date = current_date
+    for current_date, day_rows in display_data.groupby("Date", sort=False):
+        date_str = current_date.strftime('%b %d')
 
-        bg_style = 'background-color: #f6f6f6;' if is_shaded else 'background-color: #ffffff;'
+        day_totals = ""
+        for column, color_class in (("Michael Total Score", "score-m"), ("Sarah Total Score", "score-s"), ("Community Average", "score-c")):
+            values = day_rows[column].dropna()
+            total = fmt_score(values.iloc[0] if not values.empty else None)
+            day_totals += f'<td style="text-align: right;"><span class="score-val {color_class}">{total}</span></td>'
 
-        # Format Date
-        date_str = current_date.strftime('%b %d') if pd.notna(current_date) else ""
+        table_rows += f"""<tr class="day-row"><td colspan="3">{date_str}</td>{day_totals}</tr>"""
 
-        # Format Location (Combine City, Subdivision, and Country)
-        city = str(row['City']).strip() if pd.notna(row['City']) else ""
-        subdivision = str(row['Subdivision']).strip() if pd.notna(row['Subdivision']) else ""
-        country = str(row['Country']).strip() if pd.notna(row['Country']) else ""
+        for _, row in day_rows.iterrows():
+            # Format Location (Combine City, Subdivision, and Country)
+            city = str(row['City']).strip() if pd.notna(row['City']) else ""
+            subdivision = str(row['Subdivision']).strip() if pd.notna(row['Subdivision']) else ""
+            country = str(row['Country']).strip() if pd.notna(row['Country']) else ""
 
-        country_line = ", ".join(filter(None, [subdivision if subdivision != city else "", country]))
+            country_line = ", ".join(filter(None, [subdivision if subdivision != city else "", country]))
 
-        if city and country_line:
-            if city == country:
+            if city and country_line:
+                if city == country:
+                    loc_html = f'<span class="loc-city">{country}</span>'
+                else:
+                    loc_html = f'<span class="loc-city">{city}</span><span class="loc-country">{country_line}</span>'
+            elif country:
                 loc_html = f'<span class="loc-city">{country}</span>'
             else:
-                loc_html = f'<span class="loc-city">{city}</span><span class="loc-country">{country_line}</span>'
-        elif country:
-            loc_html = f'<span class="loc-city">{country}</span>'
-        else:
-            loc_html = "-"
+                loc_html = "-"
 
-        # Format Year
-        year_str = str(int(row['Year'])) if pd.notna(row['Year']) else "-"
+            # Format Year
+            year_str = str(int(row['Year'])) if pd.notna(row['Year']) else "-"
 
-        # Format Scores
-        def fmt_score(val):
-            return f"{int(val):,}" if pd.notna(val) else "-"
+            m_round = fmt_score(row['Michael Round Score'])
+            s_round = fmt_score(row['Sarah Round Score'])
+            c_round = fmt_score(row.get('Community Round Score'))
 
-        m_round = fmt_score(row['Michael Round Score'])
-        s_round = fmt_score(row['Sarah Round Score'])
-
-        table_rows += f"""<tr style="{bg_style}"><td style="color: #666; font-size: 11px;">{date_str}</td><td>{loc_html}</td><td style="text-align: center; font-weight: 500;">{year_str}</td><td style="text-align: right;"><span class="score-val score-m">{m_round}</span></td><td style="text-align: right;"><span class="score-val score-s">{s_round}</span></td></tr>"""
+            table_rows += f"""<tr><td style="color: #999; font-size: 11px;">{int(row['Timeguessr Round'])}</td><td>{loc_html}</td><td style="text-align: center; font-weight: 500;">{year_str}</td><td style="text-align: right;"><span class="score-val score-m">{m_round}</span></td><td style="text-align: right;"><span class="score-val score-s">{s_round}</span></td><td style="text-align: right;"><span class="score-val score-c">{c_round}</span></td></tr>"""
 
     # Assemble HTML Table (Compact)
-    # Adjusted widths: Narrowed Date (15->12%) and Year (10->8%), Widened Score cols (10->11%) and Location (35->36%)
-    full_table_html = f"""<div class="activity-table-container"><table class="activity-table"><thead><tr><th style="width: 10%;">Date</th><th style="width: 42%;">Location</th><th style="width: 8%; text-align: center;">Year</th><th style="width: 20%; text-align: right;">Michael</th><th style="width: 20%; text-align: right;">Sarah</th></tr></thead><tbody>{table_rows}</tbody></table></div>"""
+    full_table_html = f"""<div class="activity-table-container"><table class="activity-table"><thead><tr><th style="width: 10%;">Round</th><th style="width: 36%;">Location</th><th style="width: 9%; text-align: center;">Year</th><th style="width: 15%; text-align: right;">Michael</th><th style="width: 15%; text-align: right;">Sarah</th><th style="width: 15%; text-align: right;">Community</th></tr></thead><tbody>{table_rows}</tbody></table></div>"""
 
     st.markdown(full_table_html, unsafe_allow_html=True)
 
